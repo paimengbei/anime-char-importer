@@ -1,7 +1,7 @@
 <div id="anime-char-importer-settings" class="extension_container">
     <div class="inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b>✨ 同人角色世界书生成器 v1.6.2（Anime Character Adapter）</b>
+            <b>✨ 同人角色世界书生成器 v1.7.0（Anime Character Adapter）</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
@@ -28,6 +28,17 @@
                 <div class="aca-quick-mode-box">
                     <label class="aca-field-label" for="aca-prompt-slot-select" style="margin:0; font-weight:bold;">🎭 当前洗稿模式 / 提示词存档：</label>
                     <select id="aca-prompt-slot-select" class="text_pole"></select>
+                </div>
+
+                <!-- 洗稿前额外要求框（最高优先级覆盖，独立于洗稿提示词） -->
+                <div class="aca-custom-req-box">
+                    <div class="aca-review-header" style="margin-bottom:2px;">
+                        <label class="aca-field-label" for="aca-custom-requirement" style="margin:0; font-weight:bold;">🎯 洗稿前额外要求（选填，最高优先级覆盖原著与洗稿词）：</label>
+                        <button id="aca-clear-custom-req-btn" class="menu_button aca-btn-mini" title="清空当前额外要求">
+                            <i class="fa-solid fa-eraser"></i> 清空
+                        </button>
+                    </div>
+                    <textarea id="aca-custom-requirement" class="text_pole textarea_compact" rows="2" placeholder="可留空。填写后将无条件覆盖原著设定与洗稿提示词规则，例如：头发改成黑色；设定为我的亲妹妹；设定为被我用魔法召唤而来..."></textarea>
                 </div>
 
                 <!-- 阶段 A：Bangumi 候选角色区（解决重名歧义） -->

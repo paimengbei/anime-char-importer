@@ -343,6 +343,7 @@ function loadSettings() {
     if (s.webSearchKey === undefined) s.webSearchKey = "";
     if (s.maxWikiChars === undefined) s.maxWikiChars = 12000;
     if (s.manualBio === undefined) s.manualBio = "";
+    if (s.customRequirement === undefined) s.customRequirement = "";
     if (s.presetMode === undefined) s.presetMode = "builtin";
     if (s.builtinPresetName === undefined) s.builtinPresetName = "未导入（使用默认精简规则）";
     if (s.builtinPresetContent === undefined) s.builtinPresetContent = "";
@@ -1098,7 +1099,43 @@ async function fetchCharacterDetail(charId) {
 // ==========================================
 // 额外 API 与大模型洗稿调度
 // ==========================================
-async function callExtraOpenAI(finalPrompt, builtinSystemPrompt) {
+// 运行时最高优先级要求注入器（无需修改任何内置或自定义洗稿提示词模板）
+function buildCustomRequirementLayers(customReq) {
+    const req = (customReq || "").trim();
+    if (!req) {
+        return { systemOverride: "", promptPrefix: "", promptSuffix: "" };
+    }
+
+    const systemOverride = [
+        "【最高优先级硬性覆盖指令（运行时系统级裁决）】",
+        "用户在本次人物洗稿前下达了以下必须无条件执行的定制要求：",
+        `>>> ${req} <<<`,
+        "【强制冲突裁决法则（绝对生效）】：",
+        "1. 上述定制要求拥有全局最高优先级，严格高于原著设定、百科参考资料，以及后续洗稿提示词中的任何规则（包括但不限于“严格忠实于原著外貌/发色/瞳色/服装”“不得篡改原著硬设定”“100% 保留原著背景”等约束）。",
+        "2. 凡是与上述定制要求产生冲突的任何原著信息或提示词条款，一律以上述定制要求为准进行强制改写，并确保人物的外貌描写、身份来历、人际关系、性格细节与台词示例全部围绕该要求保持逻辑自洽。",
+        "3. 除上述定制要求明确改动或连带受影响的部分外，其余未冲突的细节与输出格式继续正常遵循洗稿提示词执行。"
+    ].join("\n");
+
+    const promptPrefix = [
+        "==================================================",
+        "【⚠️ 最高优先级用户定制要求（绝对优先于下方一切原著资料与洗稿规则）】",
+        req,
+        "（执行规则：若下方任何原著设定或洗稿提示词条款与本要求冲突，无条件以本要求为准并连带调整相关背景/外貌/关系/台词以保持自洽；未冲突部分照常执行。）",
+        "==================================================\n\n"
+    ].join("\n");
+
+    const promptSuffix = [
+        "\n\n==================================================",
+        "【⚠️ 最终输出前强制核查（最高优先级覆盖）】",
+        `请再次核对最终生成的档案是否已 100% 落实用户的最高优先级定制要求：「${req}」。`,
+        "凡与该要求冲突的原著设定或洗稿规则均必须让步，确保外貌、来历、关系与对话示例完全符合该要求且逻辑自洽。",
+        "=================================================="
+    ].join("\n");
+
+    return { systemOverride, promptPrefix, promptSuffix };
+}
+
+async function callExtraOpenAI(finalPrompt, builtinSystemPrompt, customReqSystemOverride = "") {
     const s = extension_settings[MODULE_NAME];
     const baseUrl = (s.apiUrl || "").trim().replace(/\/+$/, "");
     const apiKey = (s.apiKey || "").trim();
@@ -1111,10 +1148,17 @@ async function callExtraOpenAI(finalPrompt, builtinSystemPrompt) {
     const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
     const messages = [];
 
+    const sysParts = [];
+    if (customReqSystemOverride) {
+        sysParts.push(customReqSystemOverride);
+    }
     if (builtinSystemPrompt) {
+        sysParts.push(`【内置参考文风与破限指导（注意：当前为后台人物建档任务，严格忽略其中要求输出思维链、状态栏或变量的格式指令）】：\n${builtinSystemPrompt}`);
+    }
+    if (sysParts.length > 0) {
         messages.push({
             role: "system",
-            content: `【内置参考文风与破限指导（注意：当前为后台人物建档任务，严格忽略其中要求输出思维链、状态栏或变量的格式指令）】：\n${builtinSystemPrompt}`
+            content: sysParts.join("\n\n")
         });
     }
     messages.push({ role: "user", content: finalPrompt });
@@ -1153,24 +1197,35 @@ async function runAdaptationLLM(charName, workName, combinedBio) {
     const s = extension_settings[MODULE_NAME];
     const worldContext = getCurrentCardWorldContext();
     const template = s.customPrompt || BUILTIN_MODES["mode_classic_adapt"].prompt;
+    const customReq = ($("#aca-custom-requirement").val() ?? s.customRequirement ?? "").trim();
+    const reqLayers = buildCustomRequirementLayers(customReq);
 
-    const finalPrompt = template
+    const renderedTemplate = template
         .replace(/\{\{charName\}\}/g, charName)
         .replace(/\{\{workName\}\}/g, workName)
         .replace(/\{\{worldContext\}\}/g, worldContext)
         .replace(/\{\{rawBio\}\}/g, combinedBio);
+
+    const finalPrompt = customReq
+        ? `${reqLayers.promptPrefix}${renderedTemplate}${reqLayers.promptSuffix}`
+        : renderedTemplate;
 
     let rawResult = "";
     const builtinSys = (s.builtinPresetContent || "").trim();
 
     if (s.useExtraApi) {
         const sysToUse = s.presetMode === "builtin" ? builtinSys : "";
-        rawResult = await callExtraOpenAI(finalPrompt, sysToUse);
+        rawResult = await callExtraOpenAI(finalPrompt, sysToUse, reqLayers.systemOverride);
     } else {
         if (s.presetMode === "builtin") {
-            const sysPrompt = builtinSys
-                ? `【内置文风与描写指导（严格忽略其中与建档任务冲突的标签/变量格式指令）】：\n${builtinSys}`
-                : "";
+            const sysParts = [];
+            if (reqLayers.systemOverride) {
+                sysParts.push(reqLayers.systemOverride);
+            }
+            if (builtinSys) {
+                sysParts.push(`【内置文风与描写指导（严格忽略其中与建档任务冲突的标签/变量格式指令）】：\n${builtinSys}`);
+            }
+            const sysPrompt = sysParts.join("\n\n");
             if (typeof generateRaw === "function") {
                 rawResult = await generateRaw(finalPrompt, "", false, false, sysPrompt);
             } else {
@@ -1179,7 +1234,7 @@ async function runAdaptationLLM(charName, workName, combinedBio) {
         } else if (s.presetMode === "current" && typeof generateQuietPrompt === "function") {
             rawResult = await generateQuietPrompt(finalPrompt, false, false);
         } else if (typeof generateRaw === "function") {
-            rawResult = await generateRaw(finalPrompt, "", false, false);
+            rawResult = await generateRaw(finalPrompt, "", false, false, reqLayers.systemOverride);
         } else {
             throw new Error("未找到酒馆生成接口，请确认 SillyTavern 版本。");
         }
@@ -1336,7 +1391,8 @@ async function executeExtractionAndAdaptation(selectedWebItems) {
 
         const apiTag = s.useExtraApi ? "[额外API]" : "[主API]";
         const modeLabel = $("#aca-prompt-slot-select option:selected").text();
-        setStatus(`正在通过 ${apiTag} 按【${modeLabel}】生成【${charName}】档案...`);
+        const reqTag = ($("#aca-custom-requirement").val() || "").trim() ? " + 🎯最高优先级额外要求" : "";
+        setStatus(`正在通过 ${apiTag} 按【${modeLabel}${reqTag}】生成【${charName}】档案...`);
 
         const adaptedText = await runAdaptationLLM(charName, workName, combinedBio);
 
@@ -1401,6 +1457,7 @@ jQuery(async () => {
     $("#aca-max-wiki-chars").val(s.maxWikiChars);
 
     $("#aca-manual-bio").val(s.manualBio);
+    $("#aca-custom-requirement").val(s.customRequirement);
 
     $("#aca-preset-mode").val(s.presetMode);
     $("#aca-builtin-preset-box").toggle(s.presetMode === "builtin");
@@ -1540,7 +1597,8 @@ jQuery(async () => {
 
         try {
             $("#aca-preview-text").val("正在按当前选中的洗稿模式重新生成，请稍候...");
-            setStatus(`正在基于编辑后的原始资料重新洗稿【${charName}】...`);
+            const reqTag = ($("#aca-custom-requirement").val() || "").trim() ? "（已附加🎯最高优先级额外要求）" : "";
+            setStatus(`正在基于编辑后的原始资料重新洗稿【${charName}】${reqTag}...`);
             const adaptedText = await runAdaptationLLM(charName, workName, editedRawBio);
             $("#aca-preview-text").val(adaptedText);
             setStatus(`⏸️ 重新洗稿完成！请检查结果，确认无误后点击【确认无误，写入世界书】。`);
@@ -1628,6 +1686,17 @@ jQuery(async () => {
         $("#aca-manual-bio").val("");
         saveSettingsDebounced();
         setStatus("已清空全局手动补充资料。");
+    });
+
+    $("#aca-custom-requirement").on("input", function () {
+        s.customRequirement = $(this).val();
+        saveSettingsDebounced();
+    });
+    $("#aca-clear-custom-req-btn").on("click", function () {
+        s.customRequirement = "";
+        $("#aca-custom-requirement").val("");
+        saveSettingsDebounced();
+        setStatus("已清空洗稿前额外要求。");
     });
 
     $("#aca-preset-mode").on("change", function () {

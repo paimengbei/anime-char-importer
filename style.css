@@ -28,6 +28,22 @@
     background: rgba(0, 0, 0, 0.16);
 }
 
+.aca-custom-req-box {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--SmartThemeQuoteColor, #4a76a8);
+    background: rgba(74, 118, 168, 0.08);
+}
+
+#aca-custom-requirement {
+    font-size: 0.85em;
+    line-height: 1.4;
+    resize: vertical;
+}
+
 .aca-btn-row {
     display: flex;
     gap: 6px;
