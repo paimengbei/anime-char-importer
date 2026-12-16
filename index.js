@@ -38,9 +38,6 @@ let pendingReviewState = {
 
 const SYSTEM_OVERRIDE_HEADER = `【系统级任务覆盖指令】：当前为后台静默人物设定建档任务，并非剧情正文推进。请完全忽略任何要求输出思维链（<draft>、<thinking>）、开场白、状态栏或变量更新指令（<UpdateVariable>、<JSONPatch>）的格式要求，直接输出最终人物档案正文。\n\n`;
 
-// ==========================================
-// 四大内置默认洗稿模式模板
-// ==========================================
 const BUILTIN_MODES = {
     "mode_classic_adapt": {
         label: "① 经典融合适配（剥离原著背景 + 融入新卡世界观 + 双套服设）",
@@ -244,7 +241,7 @@ const BUILTIN_MODES = {
 - 行为模式：（日常行事风格与战斗/危机时的反应）
 - 性格四维：
   * 核心：（最底层的灵魂底色）
-  * 表面：（初次接触时给人的外在印象）
+  * 表面：（初次接触时给人的外在印象与气场）
   * 深层：（熟悉后才会显露的真实性格）
   * 点缀：（独特的性格魅力细节）
 - 说话风格：（自称、对他人的称呼、语调节奏、标志性口癖及常用词汇）
@@ -344,7 +341,7 @@ function loadSettings() {
     if (s.enableTavily === undefined) s.enableTavily = true;
     if (s.strictWikiDomains === undefined) s.strictWikiDomains = true;
     if (s.webSearchKey === undefined) s.webSearchKey = "";
-    if (s.maxWikiChars === undefined) s.maxWikiChars = 6000;
+    if (s.maxWikiChars === undefined) s.maxWikiChars = 12000;
     if (s.manualBio === undefined) s.manualBio = "";
     if (s.presetMode === undefined) s.presetMode = "builtin";
     if (s.builtinPresetName === undefined) s.builtinPresetName = "未导入（使用默认精简规则）";
@@ -358,7 +355,6 @@ function loadSettings() {
     if (s.enableRegex === undefined) s.enableRegex = true;
     if (s.customRegex === undefined) s.customRegex = DEFAULT_REGEX_RULES;
 
-    // 多槽位洗稿提示词存档初始化
     if (!Array.isArray(s.savedPromptSlots)) {
         s.savedPromptSlots = [];
     }
@@ -398,7 +394,6 @@ function renderPromptSlotDropdown() {
         selectEl.append(customGroup);
     }
 
-    // 校验当前选中的 ID 是否有效
     const existsInBuiltin = !!BUILTIN_MODES[s.activePromptSlotId];
     const existsInCustom = s.savedPromptSlots.some(slot => slot.id === s.activePromptSlotId);
     if (!existsInBuiltin && !existsInCustom) {
@@ -511,6 +506,7 @@ function normalizeForMatch(str) {
         .replace(/園/g, "园");
 }
 
+// 全页深度抓手：突破 Tavily 单页 5000 字符截断限制，抓取完整网页正文
 async function readExactUrlFallback(targetUrl) {
     try {
         const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
@@ -524,7 +520,7 @@ async function readExactUrlFallback(targetUrl) {
         const raw = await res.text();
         return purifyWikiMarkdown(raw);
     } catch (e) {
-        console.warn("[AnimeAdapter] 备用阅读器读取失败:", targetUrl, e);
+        console.warn("[AnimeAdapter] 全页深度读取失败:", targetUrl, e);
         return "";
     }
 }
@@ -1019,18 +1015,19 @@ async function executeExtractionAndAdaptation(selectedWebItems) {
         $("#aca-web-sources-box").hide();
         const s = extension_settings[MODULE_NAME];
         const { charName, workName, baseBio } = pendingReviewState;
-        const maxChars = Number(s.maxWikiChars) || 6000;
+        const maxChars = Number(s.maxWikiChars) || 12000;
 
         const webBlocks = [];
         for (let i = 0; i < selectedWebItems.length; i++) {
             const item = selectedWebItems[i];
-            setStatus(`正在提取并净化第 ${i + 1}/${selectedWebItems.length} 个选中网页：${item.title || item.url} ...`);
+            setStatus(`正在全页深度提取第 ${i + 1}/${selectedWebItems.length} 个选中网页：${item.title || item.url} ...`);
             let cleanBody = purifyWikiMarkdown(item.raw_content || item.content || "");
 
-            if (cleanBody.length < 600 && item.url) {
-                const fallbackBody = await readExactUrlFallback(item.url);
-                if (fallbackBody.length > cleanBody.length) {
-                    cleanBody = fallbackBody;
+            // 优先通过全页阅读器突破 Tavily 单页 5000 字符截断上限，拿回完整长文
+            if (item.url) {
+                const fullPageBody = await readExactUrlFallback(item.url);
+                if (fullPageBody && fullPageBody.length > cleanBody.length) {
+                    cleanBody = fullPageBody;
                 }
             }
 
@@ -1106,7 +1103,6 @@ jQuery(async () => {
     const settingsHtml = await renderExtensionTemplateAsync(EXTENSION_FOLDER, "index");
     $("#extensions_settings2").append(settingsHtml);
 
-    // 初始化洗稿模式与多槽位提示词存档
     renderPromptSlotDropdown();
     $("#aca-custom-prompt").val(s.customPrompt);
 
@@ -1137,9 +1133,7 @@ jQuery(async () => {
     $("#aca-enable-regex").prop("checked", s.enableRegex);
     $("#aca-custom-regex").val(s.customRegex);
 
-    // ==========================================
     // 洗稿模式与提示词存档栏位事件
-    // ==========================================
     $("#aca-prompt-slot-select").on("change", function () {
         const chosenId = $(this).val();
         selectPromptSlot(chosenId);
@@ -1151,7 +1145,6 @@ jQuery(async () => {
         saveSettingsDebounced();
     });
 
-    // 另存为新存档
     $("#aca-save-new-slot-btn").on("click", function () {
         const slotName = $("#aca-new-slot-name").val().trim();
         const promptContent = $("#aca-custom-prompt").val().trim();
@@ -1176,7 +1169,6 @@ jQuery(async () => {
         setStatus(`✅ 已将当前提示词保存为自定义存档：【${slotName}】！`);
     });
 
-    // 覆盖更新当前自定义存档
     $("#aca-update-slot-btn").on("click", function () {
         const slotId = s.activePromptSlotId;
         const found = s.savedPromptSlots.find(item => item.id === slotId);
@@ -1186,7 +1178,6 @@ jQuery(async () => {
         setStatus(`✅ 已将最新修改覆盖保存到存档：【${found.name}】！`);
     });
 
-    // 删除当前自定义存档
     $("#aca-delete-slot-btn").on("click", function () {
         const slotId = s.activePromptSlotId;
         const idx = s.savedPromptSlots.findIndex(item => item.id === slotId);
@@ -1199,7 +1190,6 @@ jQuery(async () => {
         setStatus(`🗑️ 已删除自定义存档：【${removedName}】，并切回默认模式。`);
     });
 
-    // 恢复当前内置模式的原始默认提示词
     $("#aca-reset-prompt-btn").on("click", function () {
         const slotId = s.activePromptSlotId;
         if (BUILTIN_MODES[slotId]) {
@@ -1210,9 +1200,7 @@ jQuery(async () => {
         }
     });
 
-    // ==========================================
     // 阶段 B & C 交互事件
-    // ==========================================
     $("#aca-tavily-requery-btn").on("click", async () => {
         const customQuery = $("#aca-tavily-query-input").val().trim();
         if (!customQuery) {
@@ -1342,7 +1330,7 @@ jQuery(async () => {
         saveSettingsDebounced();
     });
     $("#aca-max-wiki-chars").on("input", function () {
-        s.maxWikiChars = parseInt($(this).val(), 10) || 6000;
+        s.maxWikiChars = parseInt($(this).val(), 10) || 12000;
         saveSettingsDebounced();
     });
 

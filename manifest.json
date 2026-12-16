@@ -1,11 +1,11 @@
 {
-    "display_name": "同人角色世界书生成器 v1.6.0（Anime Character Adapter）",
+    "display_name": "同人角色世界书生成器 v1.6.1（Anime Character Adapter）",
     "loading_order": 100,
     "requires": [],
     "optional": [],
     "js": "index.js",
     "css": "style.css",
     "author": "paimengbei",
-    "version": "1.6.0",
+    "version": "1.6.1",
     "homePage": "https://github.com/paimengbei/anime-char-importer"
 }

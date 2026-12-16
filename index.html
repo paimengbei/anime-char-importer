@@ -1,7 +1,7 @@
 <div id="anime-char-importer-settings" class="extension_container">
     <div class="inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b>✨ 同人角色世界书生成器 v1.6.0（Anime Character Adapter）</b>
+            <b>✨ 同人角色世界书生成器 v1.6.1（Anime Character Adapter）</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
@@ -24,7 +24,7 @@
                     </div>
                 </div>
 
-                <!-- 快捷模式选择器（放在主面板方便随时切换4种玩法或自定义存档） -->
+                <!-- 快捷模式选择器 -->
                 <div class="aca-quick-mode-box">
                     <label class="aca-field-label" for="aca-prompt-slot-select" style="margin:0; font-weight:bold;">🎭 当前洗稿模式 / 提示词存档：</label>
                     <select id="aca-prompt-slot-select" class="text_pole"></select>
@@ -136,7 +136,7 @@
 
                 <!-- 2. Tavily 联网检索配置 -->
                 <details class="aca-advanced">
-                    <summary>🌐 Tavily 联网检索配置（二次元百科域名锁定 + 正文上限）</summary>
+                    <summary>🌐 Tavily 联网检索配置（二次元百科域名锁定 + 全页抓手）</summary>
                     <div class="aca-sub-panel">
                         <label class="checkbox_label" for="aca-enable-tavily">
                             <input type="checkbox" id="aca-enable-tavily" checked />
@@ -152,8 +152,8 @@
                                 <span>严格限定只搜二次元百科站点（萌娘百科 / Fandom / 百度百科 / Pixiv，过滤无关新闻）</span>
                             </label>
 
-                            <label class="aca-field-label" for="aca-max-wiki-chars">单条网页正文最大提取字数（防截断上限）：</label>
-                            <input type="number" id="aca-max-wiki-chars" class="text_pole" step="1000" min="1500" max="20000" value="6000" />
+                            <label class="aca-field-label" for="aca-max-wiki-chars">单条网页正文最大提取字数（支持高达 60000 字）：</label>
+                            <input type="number" id="aca-max-wiki-chars" class="text_pole" step="1000" min="1500" max="60000" value="12000" />
                         </div>
                     </div>
                 </details>
