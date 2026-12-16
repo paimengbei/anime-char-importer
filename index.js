@@ -506,23 +506,308 @@ function normalizeForMatch(str) {
         .replace(/園/g, "园");
 }
 
-// 全页深度抓手：突破 Tavily 单页 5000 字符截断限制，抓取完整网页正文
-async function readExactUrlFallback(targetUrl) {
+// 判断文本是否为反爬拦截页/无效报错页
+function isBlockedOrInvalidPage(text) {
+    if (!text || text.length < 40) return true;
+    const sample = text.slice(0, 800);
+    const blockPatterns = [
+        /Access Denied/i,
+        /403 Forbidden/i,
+        /Just a moment\.\.\./i,
+        /Enable JavaScript and cookies to continue/i,
+        /Checking your browser/i,
+        /Attention Required! \| Cloudflare/i,
+        /请完成安全验证|访问过于频繁|您的访问已被拦截/
+    ];
+    if (text.length < 1200 && blockPatterns.some(p => p.test(sample))) {
+        return true;
+    }
+    return false;
+}
+
+// 将 MediaWiki API 返回的 HTML 净化并转换为结构化纯文本（保留信息栏表格，剔除导航/脚本/注释）
+function extractCleanTextFromMediaWikiHtml(htmlStr) {
+    if (!htmlStr) return "";
     try {
-        const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
-            headers: {
-                "Accept": "text/plain",
-                "X-Retain-Images": "none",
-                "X-Remove-Selector": "nav, header, footer, .mw-editsection, #toc, .navbox, .ambox, .sistersitebox"
-            }
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlStr, "text/html");
+        const root = doc.body;
+        if (!root) return "";
+
+        const removeSelectors = [
+            "script", "style", "noscript", "iframe", "audio", "video",
+            ".mw-editsection", "#toc", ".toc",
+            ".navbox", ".vertical-navbox", ".navbox-subgroup",
+            ".ambox", ".ombox", ".tmbox", ".cmbox", ".mbox-small",
+            ".sistersitebox", ".metadata", ".noprint",
+            ".reflist", ".references", "sup.reference",
+            ".catlinks", ".mw-empty-elt", ".mw-jump-link",
+            ".common-box", ".infoBox-ad", ".bili-video-container",
+            ".gallery", ".mw-gallery-traditional"
+        ];
+        root.querySelectorAll(removeSelectors.join(",")).forEach(el => el.remove());
+
+        // 将信息栏等表格整理为“键：值”行，避免外貌/身高/声优数据丢失或粘连
+        root.querySelectorAll("table").forEach(table => {
+            const rows = [];
+            table.querySelectorAll("tr").forEach(tr => {
+                const cells = Array.from(tr.querySelectorAll("th, td"))
+                    .map(c => (c.textContent || "").replace(/\s+/g, " ").trim())
+                    .filter(Boolean);
+                if (cells.length >= 2) {
+                    rows.push(`${cells[0]}：${cells.slice(1).join(" / ")}`);
+                } else if (cells.length === 1 && cells[0].length <= 80) {
+                    rows.push(cells[0]);
+                }
+            });
+            const replacement = doc.createElement("p");
+            replacement.textContent = rows.length > 0 ? `\n${rows.join("\n")}\n` : "";
+            table.replaceWith(replacement);
         });
-        if (!res.ok) return "";
-        const raw = await res.text();
-        return purifyWikiMarkdown(raw);
+
+        // 标题规范化并在尾部无关章节处截断
+        const stopHeadingRegex = /^(外部链接|外部連結|注释|註釋|参考资料|參考資料|导航|導航|相关条目|相關條目|画廊|畫廊|注释与外部链接|註釋與外部連結)$/;
+        let stopReached = false;
+        const blocks = [];
+
+        const walk = (node) => {
+            if (stopReached || !node) return;
+            if (node.nodeType === 3) {
+                const t = (node.nodeValue || "").trim();
+                if (t) blocks.push(t);
+                return;
+            }
+            if (node.nodeType !== 1) return;
+
+            const tag = node.tagName.toUpperCase();
+            if (/^H[1-6]$/.test(tag)) {
+                const hText = (node.textContent || "")
+                    .replace(/\[编辑\]|\[編輯\]|\[edit\]/gi, "")
+                    .replace(/\s+/g, " ")
+                    .trim();
+                if (stopHeadingRegex.test(hText)) {
+                    stopReached = true;
+                    return;
+                }
+                if (hText) {
+                    blocks.push(`\n## ${hText}\n`);
+                }
+                return;
+            }
+
+            if (tag === "P" || tag === "LI" || tag === "DD" || tag === "DT" || tag === "BLOCKQUOTE") {
+                const txt = (node.textContent || "").replace(/[ \t]+/g, " ").trim();
+                if (txt) {
+                    blocks.push(tag === "LI" ? `- ${txt}\n` : `${txt}\n`);
+                }
+                return;
+            }
+
+            for (const child of Array.from(node.childNodes)) {
+                walk(child);
+                if (stopReached) break;
+            }
+        };
+
+        walk(root);
+        const joined = blocks.join("\n");
+        return purifyWikiMarkdown(joined);
     } catch (e) {
-        console.warn("[AnimeAdapter] 全页深度读取失败:", targetUrl, e);
+        console.warn("[AnimeAdapter] MediaWiki HTML 解析失败:", e);
         return "";
     }
+}
+
+// 解析 MediaWiki 站点（萌娘百科 / moegirl.icu / Fandom / Wikipedia）的 API 入口与词条标题
+function parseMediaWikiTarget(targetUrl) {
+    try {
+        const u = new URL(targetUrl);
+        const host = u.hostname.toLowerCase();
+        const path = u.pathname || "";
+        let pageTitle = "";
+        const apiBases = [];
+        let isMoegirl = false;
+
+        if (u.searchParams.get("title")) {
+            pageTitle = u.searchParams.get("title").trim();
+        }
+
+        if (host.includes("moegirl.org.cn") || host.includes("moegirl.icu")) {
+            isMoegirl = true;
+            if (!pageTitle) {
+                let cleanedPath = path.replace(/^\/+/, "");
+                cleanedPath = cleanedPath.replace(/^(zh-hans|zh-hant|zh-cn|zh-tw|zh-hk|zh|wiki)\//i, "");
+                pageTitle = decodeURIComponent(cleanedPath).trim();
+            }
+            if (host.includes("moegirl.icu")) {
+                apiBases.push("https://moegirl.icu/api.php", "https://zh.moegirl.org.cn/api.php");
+            } else {
+                apiBases.push("https://zh.moegirl.org.cn/api.php", "https://moegirl.icu/api.php");
+            }
+        } else if (host.endsWith(".fandom.com")) {
+            const wikiMatch = path.match(/^(\/[a-z-]+)?\/wiki\/(.+)$/i);
+            if (wikiMatch) {
+                const langPrefix = wikiMatch[1] || "";
+                if (!pageTitle) pageTitle = decodeURIComponent(wikiMatch[2]).trim();
+                apiBases.push(`${u.origin}${langPrefix}/api.php`);
+            }
+        } else if (path.includes("/wiki/")) {
+            const wikiIdx = path.indexOf("/wiki/");
+            if (!pageTitle) pageTitle = decodeURIComponent(path.slice(wikiIdx + 6)).trim();
+            apiBases.push(`${u.origin}/w/api.php`, `${u.origin}/api.php`);
+        }
+
+        pageTitle = (pageTitle || "").split("#")[0].replace(/_/g, " ").trim();
+        if (!pageTitle || apiBases.length === 0) return null;
+
+        return { pageTitle, apiBases, isMoegirl };
+    } catch (e) {
+        return null;
+    }
+}
+
+// 通道 1：MediaWiki 官方 API 直连（原生支持 CORS，100% 获取整篇百科全文）
+async function fetchMediaWikiFullPage(targetUrl) {
+    const info = parseMediaWikiTarget(targetUrl);
+    if (!info) return { text: "", sourceLabel: "" };
+
+    for (const apiBase of info.apiBases) {
+        const variantParam = info.isMoegirl ? "&variant=zh-cn" : "";
+        // 1A: action=parse（最完整，含信息栏与全部章节）
+        try {
+            const parseUrl = `${apiBase}?action=parse&page=${encodeURIComponent(info.pageTitle)}&prop=text&redirects=1${variantParam}&format=json&origin=*`;
+            const res = await fetch(parseUrl);
+            if (res.ok) {
+                const data = await res.json();
+                const html = data?.parse?.text?.["*"];
+                if (html) {
+                    const clean = extractCleanTextFromMediaWikiHtml(html);
+                    if (clean && !isBlockedOrInvalidPage(clean)) {
+                        const hostTag = apiBase.includes("moegirl.icu") ? "MediaWiki API (镜像)" : "MediaWiki API";
+                        return { text: clean, sourceLabel: hostTag };
+                    }
+                }
+            }
+        } catch (e) {
+            console.warn("[AnimeAdapter] MediaWiki parse 接口失败:", apiBase, e);
+        }
+
+        // 1B: action=query&prop=extracts（MediaWiki 内部纯文本备选）
+        try {
+            const queryUrl = `${apiBase}?action=query&prop=extracts&explaintext=1&redirects=1&titles=${encodeURIComponent(info.pageTitle)}${variantParam}&format=json&origin=*`;
+            const res = await fetch(queryUrl);
+            if (res.ok) {
+                const data = await res.json();
+                const pages = data?.query?.pages || {};
+                const firstPage = Object.values(pages)[0];
+                const extractText = firstPage?.extract || "";
+                if (extractText) {
+                    const clean = purifyWikiMarkdown(extractText);
+                    if (clean && !isBlockedOrInvalidPage(clean)) {
+                        return { text: clean, sourceLabel: "MediaWiki Extracts" };
+                    }
+                }
+            }
+        } catch (e) {
+            console.warn("[AnimeAdapter] MediaWiki extracts 接口失败:", apiBase, e);
+        }
+    }
+
+    return { text: "", sourceLabel: "" };
+}
+
+// 通道 2：Tavily Extract 专用全文提取接口（复用同一 Key，覆盖百度百科/Pixiv百科/Bangumi 等）
+async function fetchTavilyExtract(targetUrl, apiKey) {
+    if (!targetUrl || !apiKey) return { text: "", sourceLabel: "" };
+
+    const tryPayloads = [
+        { api_key: apiKey, urls: [targetUrl], extract_depth: "advanced" },
+        { api_key: apiKey, urls: [targetUrl] }
+    ];
+
+    for (const payload of tryPayloads) {
+        try {
+            const res = await fetch("https://api.tavily.com/extract", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) continue;
+            const data = await res.json();
+            const first = (data?.results || [])[0];
+            const raw = first?.raw_content || first?.content || "";
+            if (raw) {
+                const clean = purifyWikiMarkdown(raw);
+                if (clean && !isBlockedOrInvalidPage(clean)) {
+                    return { text: clean, sourceLabel: "Tavily Extract" };
+                }
+            }
+            break;
+        } catch (e) {
+            console.warn("[AnimeAdapter] Tavily Extract 提取失败:", targetUrl, e);
+            break;
+        }
+    }
+
+    return { text: "", sourceLabel: "" };
+}
+
+// 通道 3：Jina Reader 无自定义请求头兜底（避免触发 CORS 预检拦截）
+async function readExactUrlFallback(targetUrl) {
+    try {
+        const res = await fetch(`https://r.jina.ai/${targetUrl}`);
+        if (!res.ok) return "";
+        const raw = await res.text();
+        const clean = purifyWikiMarkdown(raw);
+        if (isBlockedOrInvalidPage(clean)) return "";
+        return clean;
+    } catch (e) {
+        console.warn("[AnimeAdapter] Jina Reader 兜底读取失败:", targetUrl, e);
+        return "";
+    }
+}
+
+// 四级全页提取瀑布流：择优获取最完整且干净的百科正文
+async function fetchBestFullPageContent(item, apiKey) {
+    let bestText = purifyWikiMarkdown(item.raw_content || item.content || "");
+    let bestSource = bestText ? "Tavily Search" : "";
+
+    if (!item.url) {
+        return { text: bestText, sourceLabel: bestSource || "本地摘要" };
+    }
+
+    // 1. 优先尝试 MediaWiki 官方 API（萌娘百科 / Fandom 等站点直出全页，最快最完整）
+    const mwRes = await fetchMediaWikiFullPage(item.url);
+    if (mwRes.text && mwRes.text.length > bestText.length) {
+        bestText = mwRes.text;
+        bestSource = mwRes.sourceLabel;
+    }
+    if (mwRes.text && mwRes.text.length >= 1500) {
+        return { text: bestText, sourceLabel: bestSource };
+    }
+
+    // 2. 尝试 Tavily Extract 专用全文接口
+    if (apiKey) {
+        const tvRes = await fetchTavilyExtract(item.url, apiKey);
+        if (tvRes.text && tvRes.text.length > bestText.length) {
+            bestText = tvRes.text;
+            bestSource = tvRes.sourceLabel;
+        }
+        if (bestText.length >= 4000) {
+            return { text: bestText, sourceLabel: bestSource };
+        }
+    }
+
+    // 3. 若仍偏短，尝试 Jina Reader 无预检兜底
+    if (bestText.length < 4000) {
+        const jinaText = await readExactUrlFallback(item.url);
+        if (jinaText && jinaText.length > bestText.length) {
+            bestText = jinaText;
+            bestSource = "Jina Reader";
+        }
+    }
+
+    return { text: bestText, sourceLabel: bestSource || "Tavily Search" };
 }
 
 function buildWikiSearchQuery(charName, originalName, workName) {
@@ -1017,22 +1302,22 @@ async function executeExtractionAndAdaptation(selectedWebItems) {
         const { charName, workName, baseBio } = pendingReviewState;
         const maxChars = Number(s.maxWikiChars) || 12000;
 
+        const apiKey = (s.webSearchKey || "").trim();
         const webBlocks = [];
         for (let i = 0; i < selectedWebItems.length; i++) {
             const item = selectedWebItems[i];
-            setStatus(`正在全页深度提取第 ${i + 1}/${selectedWebItems.length} 个选中网页：${item.title || item.url} ...`);
-            let cleanBody = purifyWikiMarkdown(item.raw_content || item.content || "");
-
-            // 优先通过全页阅读器突破 Tavily 单页 5000 字符截断上限，拿回完整长文
-            if (item.url) {
-                const fullPageBody = await readExactUrlFallback(item.url);
-                if (fullPageBody && fullPageBody.length > cleanBody.length) {
-                    cleanBody = fullPageBody;
-                }
-            }
+            setStatus(`正在多通道全页提取第 ${i + 1}/${selectedWebItems.length} 个选中网页：${item.title || item.url} ...`);
+            const extracted = await fetchBestFullPageContent(item, apiKey);
+            const cleanBody = extracted.text || "";
 
             if (cleanBody) {
-                webBlocks.push(`【选中来源 ${i + 1}：${item.title || "百科词条"}】(${item.url})\n${cleanBody.slice(0, maxChars)}`);
+                const slicedBody = cleanBody.slice(0, maxChars);
+                const truncNote = cleanBody.length > maxChars
+                    ? `，原文共 ${cleanBody.length} 字，已截取前 ${maxChars} 字`
+                    : "";
+                webBlocks.push(
+                    `【选中来源 ${i + 1}：${item.title || "百科词条"}｜通道：${extracted.sourceLabel}｜${slicedBody.length}字${truncNote}】(${item.url})\n${slicedBody}`
+                );
             }
         }
 
