@@ -1,0 +1,260 @@
+<div id="anime-char-importer-settings" class="extension_container">
+    <div class="inline-drawer">
+        <div class="inline-drawer-toggle inline-drawer-header">
+            <b>✨ 同人角色世界书适配器 (Anime Adapter v1.6)</b>
+            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        </div>
+        <div class="inline-drawer-content">
+            <div class="aca-panel">
+                <p class="aca-desc">1. 定位角色 → 2. 多选百科网页源 → 3. 选择洗稿模式对比 → 4. 确认写入世界书。</p>
+                
+                <!-- 搜索与随机区 -->
+                <div class="aca-input-group">
+                    <input type="text" id="aca-search-input" class="text_pole" placeholder="输入角色名（可加空格+作品名，如: 碧翠丝 re0 或 莉赛特·卡拉）" />
+                    <div class="aca-btn-row">
+                        <button id="aca-search-btn" class="menu_button aca-btn-primary">
+                            <i class="fa-solid fa-magnifying-glass"></i> 检索角色
+                        </button>
+                        <button id="aca-random-btn" class="menu_button">
+                            <i class="fa-solid fa-dice"></i> 随机抽卡
+                        </button>
+                        <button id="aca-direct-btn" class="menu_button" title="跳过数据库搜索，直接结合补充资料或大模型知识库洗稿">
+                            <i class="fa-solid fa-bolt"></i> 直接洗稿
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 快捷模式选择器（放在主面板方便随时切换4种玩法或自定义存档） -->
+                <div class="aca-quick-mode-box">
+                    <label class="aca-field-label" for="aca-prompt-slot-select" style="margin:0; font-weight:bold;">🎭 当前洗稿模式 / 提示词存档：</label>
+                    <select id="aca-prompt-slot-select" class="text_pole"></select>
+                </div>
+
+                <!-- 阶段 A：Bangumi 候选角色区（解决重名歧义） -->
+                <div id="aca-candidates-box" class="aca-candidates-box" style="display:none;">
+                    <div class="aca-section-title">第一步：请选择匹配的动漫角色（点击锁定）：</div>
+                    <div id="aca-candidates-list" class="aca-candidates-list"></div>
+                </div>
+
+                <!-- 阶段 B：Tavily 搜索源多选列表区 -->
+                <div id="aca-web-sources-box" class="aca-candidates-box" style="display:none;">
+                    <div class="aca-review-header" style="margin-bottom:6px;">
+                        <span class="aca-section-title" style="margin:0;">第二步：勾选要提取正文的百科网页（已锁定二次元百科域）：</span>
+                    </div>
+                    <div style="display:flex; gap:6px; margin-bottom:6px;">
+                        <input type="text" id="aca-tavily-query-input" class="text_pole" style="flex:1; font-size:0.84em;" placeholder="网页检索关键词..." />
+                        <button id="aca-tavily-requery-btn" class="menu_button aca-btn-mini" title="修改关键词后重新检索百科网页">
+                            <i class="fa-solid fa-rotate"></i> 重搜网页
+                        </button>
+                    </div>
+                    <div id="aca-web-sources-list" class="aca-candidates-list" style="max-height:260px;"></div>
+                    <div class="aca-confirm-bar" style="margin-top:8px;">
+                        <button id="aca-extract-selected-btn" class="menu_button aca-btn-primary" style="flex:3; justify-content:center; gap:6px;">
+                            <i class="fa-solid fa-file-arrow-down"></i> 提取选中网页正文并洗稿
+                        </button>
+                        <button id="aca-skip-web-btn" class="menu_button" style="flex:1.5; justify-content:center; gap:4px;" title="不提取网页，直接用 Bangumi 基础信息洗稿">
+                            跳过网页直洗
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 状态提示栏 -->
+                <div id="aca-status" class="aca-status"></div>
+
+                <!-- ========================================== -->
+                <!-- 阶段 C：审核对比区（先展示原资料，再展示洗稿结果，确认后写入） -->
+                <!-- ========================================== -->
+                <div id="aca-review-workspace" class="aca-review-workspace" style="display:none;">
+                    <div class="aca-review-block">
+                        <div class="aca-review-header">
+                            <span class="aca-section-title" style="margin:0;">📚 1. 提取到的原著参考资料（已净化，可直接编辑）：</span>
+                            <button id="aca-rerun-adapt-btn" class="menu_button aca-btn-mini" title="按当前选中的洗稿模式与框内原始资料重新生成">
+                                <i class="fa-solid fa-rotate-right"></i> 基于此资料重洗
+                            </button>
+                        </div>
+                        <textarea id="aca-raw-bio-text" class="text_pole" rows="8" placeholder="此处将展示 Bangumi 档案与勾选网页净化后的原著角色正文资料..."></textarea>
+                    </div>
+
+                    <div class="aca-review-block">
+                        <div class="aca-review-header">
+                            <span class="aca-section-title" style="margin:0;">✨ 2. 洗稿后待写入世界书内容（审核/微调后确认）：</span>
+                        </div>
+                        <textarea id="aca-preview-text" class="text_pole" rows="11" placeholder="此处将展示生成后的最终世界书内容..."></textarea>
+                    </div>
+
+                    <div class="aca-confirm-bar">
+                        <button id="aca-confirm-write-btn" class="menu_button aca-btn-confirm">
+                            <i class="fa-solid fa-check-double"></i> 确认无误，写入世界书
+                        </button>
+                        <button id="aca-discard-review-btn" class="menu_button aca-btn-cancel" title="清空当前对比框，不写入世界书">
+                            <i class="fa-solid fa-xmark"></i> 放弃
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 基础选项设置 -->
+                <div class="aca-options">
+                    <label class="checkbox_label" for="aca-constant-wi">
+                        <input type="checkbox" id="aca-constant-wi" />
+                        <span>设为常驻蓝灯（不勾选则为绿灯关键词触发）</span>
+                    </label>
+                    <label class="checkbox_label" for="aca-inject-intro">
+                        <input type="checkbox" id="aca-inject-intro" checked />
+                        <span>确认写入后在输入框填入登场引导词</span>
+                    </label>
+                </div>
+
+                <!-- 1. 洗稿提示词管理与自定义存档栏位 -->
+                <details class="aca-advanced">
+                    <summary>📝 洗稿提示词编辑 & 自定义多槽位存档管理</summary>
+                    <div class="aca-sub-panel">
+                        <small class="aca-hint" id="aca-mode-desc-hint" style="color: var(--SmartThemeQuoteColor, #7ab7ff); font-weight: bold;"></small>
+                        
+                        <textarea id="aca-custom-prompt" class="text_pole textarea_compact" rows="9"></textarea>
+                        
+                        <!-- 存档操作栏 -->
+                        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:2px;">
+                            <input type="text" id="aca-new-slot-name" class="text_pole" style="flex:1; min-width:130px; font-size:0.84em;" placeholder="输入新存档名称..." />
+                            <button id="aca-save-new-slot-btn" class="menu_button aca-btn-small" title="将当前文本框内的提示词保存为新的自定义存档">
+                                <i class="fa-solid fa-floppy-disk"></i> 另存为新存档
+                            </button>
+                        </div>
+
+                        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                            <button id="aca-update-slot-btn" class="menu_button aca-btn-small" style="display:none;" title="将修改保存到当前选中的自定义存档中">
+                                <i class="fa-solid fa-check"></i> 保存覆盖当前存档
+                            </button>
+                            <button id="aca-delete-slot-btn" class="menu_button aca-btn-small" style="display:none;" title="删除当前选中的自定义存档">
+                                <i class="fa-solid fa-trash-can"></i> 删除当前存档
+                            </button>
+                            <button id="aca-reset-prompt-btn" class="menu_button aca-btn-small" title="恢复当前内置模式的原始默认提示词">
+                                <i class="fa-solid fa-arrow-rotate-left"></i> 恢复当前模式默认词
+                            </button>
+                        </div>
+                    </div>
+                </details>
+
+                <!-- 2. Tavily 联网检索配置 -->
+                <details class="aca-advanced">
+                    <summary>🌐 Tavily 联网检索配置（二次元百科域名锁定 + 正文上限）</summary>
+                    <div class="aca-sub-panel">
+                        <label class="checkbox_label" for="aca-enable-tavily">
+                            <input type="checkbox" id="aca-enable-tavily" checked />
+                            <span>启用 Tavily 网页检索（锁定角色后列出可选百科链接）</span>
+                        </label>
+
+                        <div id="aca-tavily-fields" style="display:flex; flex-direction:column; gap:5px;">
+                            <label class="aca-field-label" for="aca-web-search-key">Tavily API Key（tvly-...）：</label>
+                            <input type="password" id="aca-web-search-key" class="text_pole" placeholder="tvly-xxxxxxxxxxxxxxxx" />
+
+                            <label class="checkbox_label" for="aca-strict-wiki-domains">
+                                <input type="checkbox" id="aca-strict-wiki-domains" checked />
+                                <span>严格限定只搜二次元百科站点（萌娘百科 / Fandom / 百度百科 / Pixiv，过滤无关新闻）</span>
+                            </label>
+
+                            <label class="aca-field-label" for="aca-max-wiki-chars">单条网页正文最大提取字数（防截断上限）：</label>
+                            <input type="number" id="aca-max-wiki-chars" class="text_pole" step="1000" min="1500" max="20000" value="6000" />
+                        </div>
+                    </div>
+                </details>
+
+                <!-- 3. 手动补充设定资料 -->
+                <details class="aca-advanced">
+                    <summary>📋 全局手动补充设定资料（选填，极冷门角色保底）</summary>
+                    <div class="aca-sub-panel">
+                        <label class="aca-field-label">若某极冷门角色全网无词条，可直接粘贴百科/贴吧/简介文本到此处（会自动并入框 1）：</label>
+                        <textarea id="aca-manual-bio" class="text_pole textarea_compact" rows="4" placeholder="在此粘贴角色的详细外貌、服装、性格、台词或背景设定文本..."></textarea>
+                        <button id="aca-clear-manual-bio-btn" class="menu_button aca-btn-small">清空补充资料</button>
+                    </div>
+                </details>
+
+                <!-- 4. 内置专用预设 -->
+                <details class="aca-advanced">
+                    <summary>🎨 内置专用预设（导入 JSON 独立运行，不切换主界面）</summary>
+                    <div class="aca-sub-panel">
+                        <label class="aca-field-label" for="aca-preset-mode">预设使用模式：</label>
+                        <select id="aca-preset-mode" class="text_pole">
+                            <option value="builtin">使用插件内置/导入的专用预设（推荐，零干扰）</option>
+                            <option value="current">跟随当前聊天主预设（继承主聊天文风）</option>
+                            <option value="none">纯净模式（不附加任何预设提示词）</option>
+                        </select>
+
+                        <div id="aca-builtin-preset-box" class="aca-builtin-box">
+                            <div class="aca-preset-status-row">
+                                <span>当前已内置预设：</span>
+                                <strong id="aca-loaded-preset-name" style="color: var(--SmartThemeQuoteColor, #7ab7ff);">未导入（使用默认精简规则）</strong>
+                            </div>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+                                <button id="aca-import-preset-btn" class="menu_button aca-btn-small">
+                                    <i class="fa-solid fa-file-import"></i> 导入预设 JSON 文件
+                                </button>
+                                <button id="aca-clone-current-preset-btn" class="menu_button aca-btn-small" title="把当前主聊天正在用的预设提取并固化到插件内部">
+                                    <i class="fa-solid fa-copy"></i> 提取当前主预设固化
+                                </button>
+                                <button id="aca-clear-builtin-preset-btn" class="menu_button aca-btn-small">
+                                    <i class="fa-solid fa-trash-can"></i> 清空重置
+                                </button>
+                                <input type="file" id="aca-preset-file-input" accept=".json" style="display:none;" />
+                            </div>
+                            <label class="aca-field-label" style="margin-top:4px;">内置预设提取的文风/指令内容（可直接微调编辑）：</label>
+                            <textarea id="aca-builtin-preset-content" class="text_pole textarea_compact" rows="4" placeholder="导入预设 JSON 后，此处会显示提取出的核心系统指令与文风规则..."></textarea>
+                        </div>
+                    </div>
+                </details>
+
+                <!-- 5. 额外 API 配置 -->
+                <details class="aca-advanced">
+                    <summary>🔌 额外 API 配置（独立洗稿模型通道）</summary>
+                    <div class="aca-sub-panel">
+                        <label class="checkbox_label" for="aca-use-extra-api">
+                            <input type="checkbox" id="aca-use-extra-api" />
+                            <span>启用独立额外 API（不勾选则使用酒馆当前主 API）</span>
+                        </label>
+
+                        <div id="aca-extra-api-fields" class="aca-api-fields" style="display:none;">
+                            <label class="aca-field-label">API 端点地址 (Base URL，如 https://xxx/v1)：</label>
+                            <input type="text" id="aca-api-url" class="text_pole" placeholder="https://api.openai.com/v1" />
+
+                            <label class="aca-field-label">API Key：</label>
+                            <input type="password" id="aca-api-key" class="text_pole" placeholder="sk-..." />
+
+                            <label class="aca-field-label">模型名称 (Model)：</label>
+                            <div style="display:flex; gap:6px;">
+                                <input type="text" id="aca-api-model" class="text_pole" placeholder="例如: gemini-2.5-flash 或 deepseek-chat" style="flex:1;" />
+                                <button id="aca-fetch-models-btn" class="menu_button" title="从该接口拉取可用模型">
+                                    <i class="fa-solid fa-cloud-arrow-down"></i> 拉取
+                                </button>
+                            </div>
+                            <select id="aca-api-model-select" class="text_pole" style="display:none; margin-top:4px;"></select>
+
+                            <div style="display:flex; gap:8px; margin-top:4px;">
+                                <div style="flex:1;">
+                                    <label class="aca-field-label">温度 (Temperature)：</label>
+                                    <input type="number" id="aca-api-temp" class="text_pole" step="0.1" min="0" max="2" value="0.7" />
+                                </div>
+                                <div style="flex:1;">
+                                    <label class="aca-field-label">最大输出 Token：</label>
+                                    <input type="number" id="aca-api-tokens" class="text_pole" step="100" min="500" max="8192" value="3000" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+
+                <!-- 6. 内置输出清洗正则规则 -->
+                <details class="aca-advanced">
+                    <summary>🧹 输出清洗正则（自动剔除思维链与变量标签）</summary>
+                    <div class="aca-sub-panel">
+                        <label class="checkbox_label" for="aca-enable-regex">
+                            <input type="checkbox" id="aca-enable-regex" checked />
+                            <span>写入世界书前自动清洗标签（剔除 &lt;draft&gt;、&lt;UpdateVariable&gt; 等）</span>
+                        </label>
+                        <label class="aca-field-label">自定义额外剔除正则（每行一条，支持 /pattern/flags 格式）：</label>
+                        <textarea id="aca-custom-regex" class="text_pole textarea_compact" rows="4"></textarea>
+                        <button id="aca-reset-regex-btn" class="menu_button aca-btn-small">恢复默认清洗规则</button>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </div>
+</div>
