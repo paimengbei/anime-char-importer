@@ -344,6 +344,7 @@ function loadSettings() {
     if (s.maxWikiChars === undefined) s.maxWikiChars = 12000;
     if (s.manualBio === undefined) s.manualBio = "";
     if (s.customRequirement === undefined) s.customRequirement = "";
+    if (s.uiTheme === undefined) s.uiTheme = "day";
     if (s.presetMode === undefined) s.presetMode = "builtin";
     if (s.builtinPresetName === undefined) s.builtinPresetName = "未导入（使用默认精简规则）";
     if (s.builtinPresetContent === undefined) s.builtinPresetContent = "";
@@ -370,7 +371,79 @@ function loadSettings() {
 function setStatus(msg, isError = false) {
     const el = $("#aca-status");
     el.text(msg);
-    el.css("color", isError ? "#ff6b6b" : "var(--SmartThemeQuoteColor, #7ab7ff)");
+    el.toggleClass("is-error", Boolean(isError));
+}
+
+function applyModalTheme(theme) {
+    const overlay = $("#aca-modal-overlay");
+    const isNight = theme === "night";
+    overlay.toggleClass("aca-theme-night", isNight);
+    overlay.toggleClass("aca-theme-day", !isNight);
+    $("#aca-theme-toggle-btn i")
+        .toggleClass("fa-moon", isNight)
+        .toggleClass("fa-sun", !isNight);
+    $("#aca-summary-theme").text(isNight ? "夜间" : "日间");
+}
+
+function refreshSettingsSummaries() {
+    const s = extension_settings[MODULE_NAME] || {};
+    const hasTavily = Boolean((s.webSearchKey || "").trim());
+    $("#aca-summary-tavily").text(s.enableTavily ? (hasTavily ? "已填好" : "未填 Key") : "已关闭");
+
+    if (s.useExtraApi) {
+        const model = (s.apiModel || "").trim();
+        $("#aca-summary-api").text(model || "已启用");
+    } else {
+        $("#aca-summary-api").text("使用主 API");
+    }
+
+    if (s.presetMode === "builtin") {
+        const pname = (s.builtinPresetName || "").trim();
+        $("#aca-summary-preset").text(pname && !pname.startsWith("未导入") ? pname : "内置默认");
+    } else if (s.presetMode === "current") {
+        $("#aca-summary-preset").text("跟随主预设");
+    } else {
+        $("#aca-summary-preset").text("纯净模式");
+    }
+
+    const modeText = $("#aca-prompt-slot-select option:selected").text() || "经典融合适配";
+    $("#aca-summary-prompt").text(modeText.replace(/（.*?）/g, "").trim());
+
+    const manualLen = (s.manualBio || "").trim().length;
+    $("#aca-summary-manual").text(manualLen > 0 ? `已填 ${manualLen} 字` : "留空");
+
+    $("#aca-summary-regex").text(s.enableRegex ? "已开启" : "已关闭");
+    $("#aca-summary-theme").text(s.uiTheme === "night" ? "夜间" : "日间");
+}
+
+function openAcaModal() {
+    refreshSettingsSummaries();
+    $("#aca-modal-overlay").fadeIn(140);
+    // 关闭魔棒菜单防止遮挡
+    $("#extensionsMenu").hide();
+}
+
+function closeAcaModal() {
+    $("#aca-modal-overlay").fadeOut(120);
+}
+
+function injectMagicWandEntry() {
+    if ($("#aca-wand-menu-item").length > 0) return true;
+    const menu = $("#extensionsMenu");
+    if (!menu.length) return false;
+
+    const item = $(`
+        <div id="aca-wand-menu-item" class="list-group-item flex-container flexGap5 interactable" tabindex="0">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span>同人角色世界书</span>
+        </div>
+    `);
+    item.on("click", (e) => {
+        e.stopPropagation();
+        openAcaModal();
+    });
+    menu.append(item);
+    return true;
 }
 
 // ==========================================
@@ -442,7 +515,7 @@ function selectPromptSlot(slotId) {
 
     $("#aca-custom-prompt").val(s.customPrompt);
     updatePromptSlotUIState();
-    saveSettingsDebounced();
+    saveSettingsDebounced(); refreshSettingsSummaries();
 }
 
 // ==========================================
@@ -958,7 +1031,7 @@ function extractCurrentMainPresetToBuiltin() {
         }
         $("#aca-loaded-preset-name").text(s.builtinPresetName);
         $("#aca-builtin-preset-content").val(s.builtinPresetContent);
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
         setStatus(`✅ 已成功提取【${s.builtinPresetName}】并固化到插件内部（共 ${s.builtinPresetContent.length} 字）。`);
     } catch (e) {
         setStatus(`提取失败：${e.message}`, true);
@@ -1442,7 +1515,53 @@ jQuery(async () => {
     const s = extension_settings[MODULE_NAME];
 
     const settingsHtml = await renderExtensionTemplateAsync(EXTENSION_FOLDER, "index");
-    $("#extensions_settings2").append(settingsHtml);
+    const $tpl = $(settingsHtml);
+    $("#extensions_settings2").append($tpl.filter("#anime-char-importer-settings"));
+    $("body").append($tpl.filter("#aca-modal-overlay"));
+
+    // 注入魔棒菜单入口（若菜单延迟渲染则短时重试）
+    if (!injectMagicWandEntry()) {
+        let wandRetries = 0;
+        const wandTimer = setInterval(() => {
+            wandRetries++;
+            if (injectMagicWandEntry() || wandRetries >= 15) {
+                clearInterval(wandTimer);
+            }
+        }, 600);
+    }
+
+    // 弹窗开关、Tab 切换、主题切换
+    $("#aca-open-modal-from-drawer-btn").on("click", openAcaModal);
+    $("#aca-modal-close-btn").on("click", closeAcaModal);
+    $("#aca-modal-overlay").on("click", function (e) {
+        if (e.target === this) closeAcaModal();
+    });
+    $(document).on("keydown.acaModal", function (e) {
+        if (e.key === "Escape" && $("#aca-modal-overlay").is(":visible")) {
+            closeAcaModal();
+        }
+    });
+
+    $(".aca-nav-pill").on("click", function () {
+        const targetTab = $(this).attr("data-tab");
+        $(".aca-nav-pill").removeClass("active");
+        $(this).addClass("active");
+        $(".aca-tab-pane").removeClass("active");
+        $(`#aca-tab-${targetTab}`).addClass("active");
+        if (targetTab === "settings") {
+            refreshSettingsSummaries();
+        }
+    });
+
+    const toggleThemeHandler = () => {
+        s.uiTheme = s.uiTheme === "night" ? "day" : "night";
+        applyModalTheme(s.uiTheme);
+        saveSettingsDebounced(); refreshSettingsSummaries();
+    };
+    $("#aca-theme-toggle-btn").on("click", toggleThemeHandler);
+    $("#aca-setting-theme-row").on("click", toggleThemeHandler);
+
+    applyModalTheme(s.uiTheme);
 
     renderPromptSlotDropdown();
     $("#aca-custom-prompt").val(s.customPrompt);
@@ -1484,7 +1603,7 @@ jQuery(async () => {
 
     $("#aca-custom-prompt").on("input", function () {
         s.customPrompt = $(this).val();
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
 
     $("#aca-save-new-slot-btn").on("click", function () {
@@ -1507,7 +1626,7 @@ jQuery(async () => {
         s.activePromptSlotId = newId;
         $("#aca-new-slot-name").val("");
         renderPromptSlotDropdown();
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
         setStatus(`✅ 已将当前提示词保存为自定义存档：【${slotName}】！`);
     });
 
@@ -1516,7 +1635,7 @@ jQuery(async () => {
         const found = s.savedPromptSlots.find(item => item.id === slotId);
         if (!found) return;
         found.prompt = $("#aca-custom-prompt").val();
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
         setStatus(`✅ 已将最新修改覆盖保存到存档：【${found.name}】！`);
     });
 
@@ -1528,7 +1647,7 @@ jQuery(async () => {
         s.savedPromptSlots.splice(idx, 1);
         selectPromptSlot("mode_classic_adapt");
         renderPromptSlotDropdown();
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
         setStatus(`🗑️ 已删除自定义存档：【${removedName}】，并切回默认模式。`);
     });
 
@@ -1537,7 +1656,7 @@ jQuery(async () => {
         if (BUILTIN_MODES[slotId]) {
             s.customPrompt = BUILTIN_MODES[slotId].prompt;
             $("#aca-custom-prompt").val(s.customPrompt);
-            saveSettingsDebounced();
+            saveSettingsDebounced(); refreshSettingsSummaries();
             setStatus(`已恢复【${BUILTIN_MODES[slotId].label}】的默认提示词。`);
         }
     });
@@ -1652,57 +1771,57 @@ jQuery(async () => {
     // 基础与高级设置事件绑定
     $("#aca-constant-wi").on("change", function () {
         s.constantWi = $(this).is(":checked");
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
     $("#aca-inject-intro").on("change", function () {
         s.injectIntro = $(this).is(":checked");
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
 
     $("#aca-enable-tavily").on("change", function () {
         s.enableTavily = $(this).is(":checked");
         $("#aca-tavily-fields").toggle(s.enableTavily);
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
     $("#aca-strict-wiki-domains").on("change", function () {
         s.strictWikiDomains = $(this).is(":checked");
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
     $("#aca-web-search-key").on("input", function () {
         s.webSearchKey = $(this).val();
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
     $("#aca-max-wiki-chars").on("input", function () {
         s.maxWikiChars = parseInt($(this).val(), 10) || 12000;
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
 
     $("#aca-manual-bio").on("input", function () {
         s.manualBio = $(this).val();
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
     $("#aca-clear-manual-bio-btn").on("click", function () {
         s.manualBio = "";
         $("#aca-manual-bio").val("");
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
         setStatus("已清空全局手动补充资料。");
     });
 
     $("#aca-custom-requirement").on("input", function () {
         s.customRequirement = $(this).val();
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
     $("#aca-clear-custom-req-btn").on("click", function () {
         s.customRequirement = "";
         $("#aca-custom-requirement").val("");
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
         setStatus("已清空洗稿前额外要求。");
     });
 
     $("#aca-preset-mode").on("change", function () {
         s.presetMode = $(this).val();
         $("#aca-builtin-preset-box").toggle(s.presetMode === "builtin");
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
 
     $("#aca-import-preset-btn").on("click", () => {
@@ -1726,7 +1845,7 @@ jQuery(async () => {
                 }
                 $("#aca-loaded-preset-name").text(s.builtinPresetName);
                 $("#aca-builtin-preset-content").val(s.builtinPresetContent);
-                saveSettingsDebounced();
+                saveSettingsDebounced(); refreshSettingsSummaries();
                 setStatus(`✅ 已导入预设【${s.builtinPresetName}】并固化到插件内部（共 ${s.builtinPresetContent.length} 字）。`);
             } catch (err) {
                 setStatus(`❌ 预设文件解析失败：请确保选择的是有效的酒馆预设 JSON 文件。`, true);
@@ -1745,25 +1864,25 @@ jQuery(async () => {
         s.builtinPresetContent = "";
         $("#aca-loaded-preset-name").text(s.builtinPresetName);
         $("#aca-builtin-preset-content").val("");
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
         setStatus("已清空内置预设内容。");
     });
 
     $("#aca-builtin-preset-content").on("input", function () {
         s.builtinPresetContent = $(this).val();
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
 
     $("#aca-use-extra-api").on("change", function () {
         s.useExtraApi = $(this).is(":checked");
         $("#aca-extra-api-fields").toggle(s.useExtraApi);
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
-    $("#aca-api-url").on("input", function () { s.apiUrl = $(this).val(); saveSettingsDebounced(); });
-    $("#aca-api-key").on("input", function () { s.apiKey = $(this).val(); saveSettingsDebounced(); });
-    $("#aca-api-model").on("input", function () { s.apiModel = $(this).val(); saveSettingsDebounced(); });
-    $("#aca-api-temp").on("input", function () { s.apiTemp = parseFloat($(this).val()) || 0.7; saveSettingsDebounced(); });
-    $("#aca-api-tokens").on("input", function () { s.apiTokens = parseInt($(this).val(), 10) || 3000; saveSettingsDebounced(); });
+    $("#aca-api-url").on("input", function () { s.apiUrl = $(this).val(); saveSettingsDebounced(); refreshSettingsSummaries(); });
+    $("#aca-api-key").on("input", function () { s.apiKey = $(this).val(); saveSettingsDebounced(); refreshSettingsSummaries(); });
+    $("#aca-api-model").on("input", function () { s.apiModel = $(this).val(); saveSettingsDebounced(); refreshSettingsSummaries(); });
+    $("#aca-api-temp").on("input", function () { s.apiTemp = parseFloat($(this).val()) || 0.7; saveSettingsDebounced(); refreshSettingsSummaries(); });
+    $("#aca-api-tokens").on("input", function () { s.apiTokens = parseInt($(this).val(), 10) || 3000; saveSettingsDebounced(); refreshSettingsSummaries(); });
 
     $("#aca-fetch-models-btn").on("click", async () => {
         const baseUrl = (s.apiUrl || "").trim().replace(/\/+$/, "");
@@ -1796,7 +1915,7 @@ jQuery(async () => {
             if (!s.apiModel && models[0]) {
                 s.apiModel = models[0];
                 $("#aca-api-model").val(models[0]);
-                saveSettingsDebounced();
+                saveSettingsDebounced(); refreshSettingsSummaries();
             }
             setStatus(`✅ 成功拉取 ${models.length} 个模型，可在下拉框中选择。`);
         } catch (err) {
@@ -1809,22 +1928,22 @@ jQuery(async () => {
         if (chosen) {
             s.apiModel = chosen;
             $("#aca-api-model").val(chosen);
-            saveSettingsDebounced();
+            saveSettingsDebounced(); refreshSettingsSummaries();
         }
     });
 
     $("#aca-enable-regex").on("change", function () {
         s.enableRegex = $(this).is(":checked");
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
     $("#aca-custom-regex").on("input", function () {
         s.customRegex = $(this).val();
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
     });
     $("#aca-reset-regex-btn").on("click", function () {
         s.customRegex = DEFAULT_REGEX_RULES;
         $("#aca-custom-regex").val(DEFAULT_REGEX_RULES);
-        saveSettingsDebounced();
+        saveSettingsDebounced(); refreshSettingsSummaries();
         setStatus("已恢复默认清洗正则规则。");
     });
 
