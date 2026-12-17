@@ -1,5 +1,5 @@
 /* ==========================================
-   同人角色世界书生成器 v1.8.0 专属样式
+   同人角色世界书生成器 v1.8.1 专属样式
    ========================================== */
 
 /* 侧边抽屉轻量启动卡 */
@@ -28,9 +28,10 @@
 }
 
 /* ==========================================
-   全屏美化弹窗主题变量（日间 / 夜间）
+   主题变量（日间 / 夜间，主面板与小弹窗共用）
    ========================================== */
-.aca-modal-overlay {
+.aca-modal-overlay,
+.aca-alert-overlay {
     --aca-bg-color: #82a89c;
     --aca-bg-dot: rgba(42, 65, 58, 0.22);
     --aca-card-bg: #f6f2e8;
@@ -44,25 +45,20 @@
     --aca-input-border: #b8aa99;
     --aca-success: #2e7d52;
     --aca-danger: #b5453d;
+    --aca-danger-soft: rgba(181, 69, 61, 0.12);
+    --aca-warn: #a66914;
+    --aca-warn-soft: rgba(217, 146, 38, 0.15);
+    --aca-info-soft: rgba(61, 48, 40, 0.08);
     --aca-shadow: 0 3px 0 rgba(61, 48, 40, 0.14);
 
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(20, 28, 25, 0.55);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    box-sizing: border-box;
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     font-size: 15px;
     line-height: 1.5;
     color: var(--aca-text);
 }
 
-.aca-modal-overlay.aca-theme-night {
+.aca-modal-overlay.aca-theme-night,
+.aca-alert-overlay.aca-theme-night {
     --aca-bg-color: #1c2623;
     --aca-bg-dot: rgba(155, 195, 182, 0.12);
     --aca-card-bg: #27302d;
@@ -75,13 +71,33 @@
     --aca-input-bg: #1d2422;
     --aca-input-border: #4d5c57;
     --aca-success: #3e9966;
-    --aca-danger: #cf5b53;
+    --aca-danger: #e06d65;
+    --aca-danger-soft: rgba(224, 109, 101, 0.18);
+    --aca-warn: #e8b04b;
+    --aca-warn-soft: rgba(232, 176, 75, 0.16);
+    --aca-info-soft: rgba(130, 181, 164, 0.14);
     --aca-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
+}
+
+.aca-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(20, 28, 25, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    box-sizing: border-box;
 }
 
 .aca-modal-overlay *,
 .aca-modal-overlay *::before,
-.aca-modal-overlay *::after {
+.aca-modal-overlay *::after,
+.aca-alert-overlay *,
+.aca-alert-overlay *::before,
+.aca-alert-overlay *::after {
     box-sizing: border-box;
 }
 
@@ -96,8 +112,8 @@
     background-color: var(--aca-bg-color);
     background-image: radial-gradient(var(--aca-bg-dot) 1.5px, transparent 1.5px);
     background-size: 14px 14px;
-    padding: 14px 14px 16px;
-    gap: 12px;
+    padding: 12px 12px 14px;
+    gap: 10px;
     overflow: hidden;
 }
 
@@ -109,6 +125,7 @@
         border: 2px solid var(--aca-border);
         box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
         padding: 18px 20px 20px;
+        gap: 12px;
     }
 }
 
@@ -121,7 +138,7 @@
     background: var(--aca-card-bg);
     border: 1.5px solid var(--aca-border);
     border-radius: 20px;
-    padding: 12px 16px;
+    padding: 10px 15px;
     box-shadow: var(--aca-shadow);
     flex-shrink: 0;
 }
@@ -134,7 +151,7 @@
 }
 
 .aca-brand-title {
-    font-size: 20px;
+    font-size: 19px;
     font-weight: 800;
     color: var(--aca-text);
     line-height: 1.3;
@@ -150,19 +167,19 @@
 .aca-top-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     flex-shrink: 0;
 }
 
 .aca-icon-circle {
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    font-size: 17px;
+    font-size: 16px;
     transition: transform 0.12s ease, opacity 0.15s ease;
     padding: 0;
 }
@@ -192,12 +209,12 @@
 
 .aca-nav-pill {
     flex: 1;
-    min-height: 42px;
+    min-height: 40px;
     border-radius: 999px;
     border: 1.5px solid var(--aca-border);
     background: var(--aca-card-bg);
     color: var(--aca-text);
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 700;
     display: flex;
     align-items: center;
@@ -221,13 +238,14 @@
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
     padding-right: 2px;
-    padding-bottom: 18px;
+    padding-bottom: 24px;
+    scroll-behavior: smooth;
 }
 
 .aca-tab-pane {
     display: none;
     flex-direction: column;
-    gap: 12px;
+    gap: 11px;
 }
 
 .aca-tab-pane.active {
@@ -239,19 +257,31 @@
     background: var(--aca-card-bg);
     border: 1.5px solid var(--aca-border);
     border-radius: 18px;
-    padding: 14px 15px;
+    padding: 13px 14px;
     box-shadow: var(--aca-shadow);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
+}
+
+.aca-result-card {
+    border-width: 2px;
 }
 
 .aca-card-label {
     font-size: 15px;
     font-weight: 700;
     color: var(--aca-text);
-    line-height: 1.4;
+    line-height: 1.35;
     display: block;
+}
+
+.aca-label-ellipsis {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .aca-sub-label {
@@ -260,6 +290,15 @@
     color: var(--aca-text-muted);
     line-height: 1.45;
     display: block;
+}
+
+.aca-quick-mode-desc {
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--aca-text-muted);
+    background: var(--aca-card-sub-bg);
+    border-radius: 10px;
+    padding: 6px 10px;
 }
 
 .aca-field-group,
@@ -284,13 +323,26 @@
     flex-wrap: wrap;
 }
 
+.aca-row-nowrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: nowrap;
+}
+
 .aca-inline-row {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-/* 输入框 / 下拉框 / 文本域（大字体、防裁切） */
+.aca-btn-noshink {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+/* 输入框 / 下拉框 / 文本域 */
 .aca-input,
 .aca-select,
 .aca-textarea {
@@ -299,7 +351,7 @@
     color: var(--aca-text);
     border: 1.5px solid var(--aca-input-border);
     border-radius: 12px;
-    padding: 10px 12px;
+    padding: 9px 12px;
     font-size: 15px;
     line-height: 1.5;
     font-family: inherit;
@@ -316,17 +368,36 @@
 .aca-select {
     min-height: 44px;
     cursor: pointer;
+    font-size: 14.5px;
+    padding-right: 28px;
 }
 
 .aca-textarea {
     resize: vertical;
-    min-height: 68px;
+    min-height: 62px;
 }
 
-/* 按钮系统（手机端大触控区、不挤字） */
+/* 按钮系统 */
 .aca-btn-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+/* 定位卡片按钮：检索角色独占一行，随机抽卡 + 直接洗稿并排，手机端紧凑又好按 */
+.aca-btn-grid-search {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.aca-btn-span-full {
+    grid-column: 1 / -1;
+}
+
+.aca-btn-grid-web {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
     gap: 8px;
 }
 
@@ -335,14 +406,11 @@
 }
 
 .aca-btn-grid-confirm {
-    grid-template-columns: 2.2fr 1fr;
+    grid-template-columns: 2fr 1fr;
 }
 
-@media (max-width: 390px) {
-    .aca-btn-grid {
-        grid-template-columns: 1fr;
-    }
-    .aca-btn-grid-2,
+@media (max-width: 340px) {
+    .aca-btn-grid-web,
     .aca-btn-grid-confirm {
         grid-template-columns: 1fr;
     }
@@ -356,7 +424,7 @@
 
 .aca-btn {
     min-height: 42px;
-    padding: 8px 12px;
+    padding: 8px 10px;
     border-radius: 12px;
     border: 1.5px solid var(--aca-border);
     background: var(--aca-card-sub-bg);
@@ -374,7 +442,12 @@
     transition: transform 0.1s ease, opacity 0.15s ease;
 }
 
-.aca-btn:active {
+.aca-btn:disabled {
+    opacity: 0.62;
+    cursor: not-allowed;
+}
+
+.aca-btn:active:not(:disabled) {
     transform: scale(0.97);
 }
 
@@ -421,22 +494,91 @@
     cursor: pointer;
 }
 
-/* 状态提示横幅 */
+/* 独立状态进度条（正常流程反馈） */
 .aca-status-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
     background: var(--aca-card-bg);
     border: 1.5px solid var(--aca-border);
     border-radius: 14px;
-    padding: 10px 14px;
-    font-size: 14px;
+    padding: 9px 13px;
+    font-size: 13.5px;
     font-weight: 600;
-    line-height: 1.5;
+    line-height: 1.45;
     color: var(--aca-text);
     word-break: break-word;
 }
 
-.aca-status-banner.is-error {
+.aca-status-icon {
+    margin-top: 2px;
+    flex-shrink: 0;
+    opacity: 0.78;
+}
+
+.aca-status-banner.is-loading {
+    background: var(--aca-card-sub-bg);
+}
+
+/* 小标签徽章 */
+.aca-chip {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.aca-chip-info {
+    background: var(--aca-info-soft);
+    color: var(--aca-text-muted);
+}
+
+.aca-chip-ok {
+    background: rgba(46, 125, 82, 0.14);
+    color: var(--aca-success);
+}
+
+.aca-chip-warn {
+    background: var(--aca-warn-soft);
+    color: var(--aca-warn);
+}
+
+.aca-chip-err {
+    background: var(--aca-danger-soft);
     color: var(--aca-danger);
-    border-color: var(--aca-danger);
+}
+
+.aca-web-tip {
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 8px 11px;
+    border-radius: 10px;
+    background: var(--aca-warn-soft);
+    color: var(--aca-warn);
+    border: 1px solid rgba(166, 105, 20, 0.25);
+}
+
+.aca-web-tip.is-err {
+    background: var(--aca-danger-soft);
+    color: var(--aca-danger);
+    border-color: rgba(181, 69, 61, 0.25);
+}
+
+.aca-source-summary-bar {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: rgba(46, 125, 82, 0.12);
+    color: var(--aca-success);
+}
+
+.aca-source-summary-bar.is-warn {
+    background: var(--aca-warn-soft);
+    color: var(--aca-warn);
 }
 
 /* 候选角色与网页源列表 */
@@ -444,7 +586,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-height: 260px;
+    max-height: 310px;
     overflow-y: auto;
     padding-right: 2px;
 }
@@ -454,7 +596,7 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 10px 12px;
+    padding: 9px 11px;
     border-radius: 12px;
     border: 1.5px solid var(--aca-input-border);
     background: var(--aca-input-bg);
@@ -478,7 +620,8 @@
     border: 1px solid var(--aca-input-border);
 }
 
-.aca-candidate-info {
+.aca-candidate-info,
+.aca-web-source-meta {
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -487,18 +630,54 @@
 }
 
 .aca-candidate-name {
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 700;
     color: var(--aca-text);
     line-height: 1.35;
     word-break: break-word;
 }
 
+.aca-candidate-sub,
 .aca-candidate-summary {
     font-size: 13px;
     color: var(--aca-text-muted);
+    line-height: 1.42;
+    word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.aca-web-source-url {
+    font-size: 11.5px;
+    color: var(--aca-text-muted);
+    opacity: 0.78;
+    line-height: 1.3;
+    word-break: break-all;
+}
+
+.aca-web-source-snippet {
+    font-size: 12.5px;
+    color: var(--aca-text-muted);
     line-height: 1.4;
     word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.aca-exact-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(46, 125, 82, 0.14);
+    color: var(--aca-success);
+    margin-left: 5px;
+    vertical-align: middle;
 }
 
 .aca-web-source-cb {
@@ -514,7 +693,7 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    font-size: 14.5px;
+    font-size: 14px;
     line-height: 1.45;
     color: var(--aca-text);
     cursor: pointer;
@@ -529,7 +708,7 @@
 }
 
 /* ==========================================
-   TAB 2：仿图 2 大圆角设置条目卡片
+   TAB 2：大圆角设置条目卡片
    ========================================== */
 .aca-setting-card {
     background: var(--aca-card-bg);
@@ -545,7 +724,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 15px 18px;
+    padding: 14px 17px;
     cursor: pointer;
     user-select: none;
 }
@@ -555,7 +734,7 @@
 }
 
 .aca-setting-title {
-    font-size: 16px;
+    font-size: 15.5px;
     font-weight: 700;
     color: var(--aca-text);
     flex-shrink: 0;
@@ -570,12 +749,12 @@
 }
 
 .aca-setting-val {
-    font-size: 14px;
+    font-size: 13.5px;
     color: var(--aca-text-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 190px;
+    max-width: 180px;
 }
 
 .aca-chevron {
@@ -590,12 +769,11 @@ details.aca-setting-card[open] .aca-chevron {
 }
 
 .aca-setting-body {
-    padding: 0 16px 16px;
+    padding: 12px 15px 15px;
     display: flex;
     flex-direction: column;
     gap: 10px;
     border-top: 1px solid rgba(61, 48, 40, 0.12);
-    padding-top: 12px;
 }
 
 .aca-setting-click-card:active {
@@ -618,4 +796,120 @@ details.aca-setting-card[open] .aca-chevron {
     background: var(--aca-card-sub-bg);
     border-radius: 10px;
     padding: 8px 12px;
+}
+
+/* ==========================================
+   独立报错 / 警告专用小弹窗
+   ========================================== */
+.aca-alert-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15, 22, 19, 0.56);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+}
+
+.aca-alert-dialog {
+    width: 100%;
+    max-width: 400px;
+    background: var(--aca-card-bg);
+    border: 2px solid var(--aca-border);
+    border-radius: 20px;
+    padding: 16px 18px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+.aca-alert-dialog.is-error {
+    border-color: var(--aca-danger);
+}
+
+.aca-alert-dialog.is-warn {
+    border-color: var(--aca-warn);
+}
+
+.aca-alert-header {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.aca-alert-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    flex-shrink: 0;
+    background: var(--aca-warn-soft);
+    color: var(--aca-warn);
+}
+
+.aca-alert-dialog.is-error .aca-alert-icon {
+    background: var(--aca-danger-soft);
+    color: var(--aca-danger);
+}
+
+.aca-alert-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--aca-text);
+    line-height: 1.3;
+}
+
+.aca-alert-x {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px dashed var(--aca-border);
+    background: transparent;
+    color: var(--aca-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    padding: 0;
+}
+
+.aca-alert-message {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--aca-text);
+    word-break: break-word;
+    white-space: pre-line;
+}
+
+.aca-alert-hint {
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: var(--aca-card-sub-bg);
+    color: var(--aca-text-muted);
+    word-break: break-word;
+    white-space: pre-line;
+}
+
+.aca-alert-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+}
+
+.aca-alert-actions .aca-btn {
+    min-width: 96px;
 }

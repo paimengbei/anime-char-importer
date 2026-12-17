@@ -368,17 +368,187 @@ function loadSettings() {
     }
 }
 
-function setStatus(msg, isError = false) {
+let acaAlertCallbacks = { primary: null, secondary: null };
+
+function setStatus(msg, isLoading = false) {
     const el = $("#aca-status");
-    el.text(msg);
-    el.toggleClass("is-error", Boolean(isError));
+    const textEl = $("#aca-status-text");
+    const iconEl = el.find(".aca-status-icon");
+    if (textEl.length) {
+        textEl.text(msg);
+    } else {
+        el.text(msg);
+    }
+    el.toggleClass("is-loading", Boolean(isLoading));
+    if (iconEl.length) {
+        iconEl.attr("class", isLoading ? "fa-solid fa-spinner fa-spin aca-status-icon" : "fa-solid fa-circle-info aca-status-icon");
+    }
+}
+
+function setButtonLoading(selector, isLoading, loadingText = "处理中...") {
+    const btn = $(selector);
+    if (!btn.length) return;
+    if (isLoading) {
+        if (!btn.attr("data-orig-html")) {
+            btn.attr("data-orig-html", btn.html());
+        }
+        btn.prop("disabled", true).html(`<i class="fa-solid fa-spinner fa-spin"></i> ${loadingText}`);
+    } else {
+        const orig = btn.attr("data-orig-html");
+        if (orig) btn.html(orig);
+        btn.prop("disabled", false);
+    }
+}
+
+function scrollToAcaElement(selector) {
+    const container = $(".aca-scroll-body")[0];
+    const target = $(selector)[0];
+    if (!container || !target) return;
+    requestAnimationFrame(() => {
+        const containerRect = container.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const nextTop = container.scrollTop + (targetRect.top - containerRect.top) - 6;
+        container.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
+    });
+}
+
+function openSettingsCard(cardId) {
+    $(".aca-nav-pill").removeClass("active");
+    $('.aca-nav-pill[data-tab="settings"]').addClass("active");
+    $(".aca-tab-pane").removeClass("active");
+    $("#aca-tab-settings").addClass("active");
+    refreshSettingsSummaries();
+    if (cardId) {
+        const card = $(`#${cardId}`);
+        if (card.length) {
+            card.prop("open", true);
+            setTimeout(() => scrollToAcaElement(`#${cardId}`), 60);
+        }
+    }
+}
+
+function closeAcaAlert() {
+    $("#aca-alert-overlay").fadeOut(110);
+    acaAlertCallbacks = { primary: null, secondary: null };
+}
+
+function showAcaAlert({
+    type = "warn",
+    title = "提示",
+    message = "",
+    hint = "",
+    primaryText = "我知道了",
+    secondaryText = "",
+    onPrimary = null,
+    onSecondary = null
+}) {
+    const isErr = type === "error";
+    const dialog = $("#aca-alert-dialog");
+    dialog.toggleClass("is-error", isErr).toggleClass("is-warn", !isErr);
+    $("#aca-alert-icon").html(isErr ? '<i class="fa-solid fa-circle-xmark"></i>' : '<i class="fa-solid fa-triangle-exclamation"></i>');
+    $("#aca-alert-title").text(title);
+    $("#aca-alert-message").text(message);
+
+    if (hint) {
+        $("#aca-alert-hint").text(hint).show();
+    } else {
+        $("#aca-alert-hint").hide().text("");
+    }
+
+    acaAlertCallbacks.primary = typeof onPrimary === "function" ? onPrimary : null;
+    acaAlertCallbacks.secondary = typeof onSecondary === "function" ? onSecondary : null;
+
+    $("#aca-alert-primary-btn").text(primaryText || "我知道了");
+    if (secondaryText) {
+        $("#aca-alert-secondary-btn").text(secondaryText).show();
+    } else {
+        $("#aca-alert-secondary-btn").hide().text("");
+    }
+
+    $("#aca-alert-overlay").fadeIn(120);
+}
+
+function diagnoseApiError(err, sceneName = "接口") {
+    const rawMsg = (err && err.message) ? String(err.message) : String(err || "未知错误");
+    const lower = rawMsg.toLowerCase();
+    let hint = "请检查网络环境与【全部设置】中的接口配置后重试。";
+
+    if (lower.includes("abort") || lower.includes("timeout") || rawMsg.includes("超时")) {
+        hint = `排查建议：${sceneName}请求超时。请检查当前网络/代理节点速度，或稍后重试。`;
+    } else if (lower.includes("failed to fetch") || lower.includes("networkerror") || lower.includes("load failed")) {
+        hint = `排查建议：无法连接到${sceneName}服务器。请检查：\n1. 手机/电脑当前网络与代理是否正常；\n2. 目标接口域名是否被拦截或存在跨域限制；\n3. 额外 API 的 Base URL 地址是否填写正确。`;
+    } else if (lower.includes("401") || lower.includes("unauthorized") || lower.includes("invalid api key") || lower.includes("invalid_api_key")) {
+        hint = `排查建议：API 密钥验证未通过（401）。请前往【全部设置】检查对应 Key 是否填写正确、有无多余空格或已过期。`;
+    } else if (lower.includes("403") || lower.includes("forbidden")) {
+        hint = `排查建议：访问被拒绝（403）。可能是 API 密钥无权限、代理 IP 被限制，或目标百科站点开启了防爬验证。`;
+    } else if (lower.includes("429") || lower.includes("quota") || lower.includes("credit") || lower.includes("limit") || lower.includes("rate")) {
+        hint = `排查建议：请求过于频繁或账户额度已用尽（429）。请稍等片刻重试，或登录后台查看剩余额度。`;
+    } else if (lower.includes("404") || lower.includes("not found")) {
+        hint = `排查建议：接口路径或模型不存在（404）。请检查 Base URL（如末尾是否需要 /v1）及模型名称是否拼写正确。`;
+    } else if (/\b50[0234]\b/.test(lower)) {
+        hint = `排查建议：${sceneName}服务器暂时异常或拥堵，请稍等片刻后重试。`;
+    }
+
+    return { rawMsg, hint };
+}
+
+function showApiErrorModal(sceneName, err, settingsCardId = "") {
+    const { rawMsg, hint } = diagnoseApiError(err, sceneName);
+    showAcaAlert({
+        type: "error",
+        title: `${sceneName}出错`,
+        message: `错误详情：${rawMsg}`,
+        hint,
+        primaryText: settingsCardId ? "去设置检查" : "我知道了",
+        secondaryText: settingsCardId ? "我知道了" : "",
+        onPrimary: settingsCardId ? () => openSettingsCard(settingsCardId) : null
+    });
+}
+
+function setSourceBadge(text, isWarn = false) {
+    const badge = $("#aca-raw-source-badge");
+    if (!badge.length) return;
+    if (!text) {
+        badge.hide().text("");
+        return;
+    }
+    badge.text(text).toggleClass("is-warn", Boolean(isWarn)).show();
+}
+
+function setWebBoxState(badgeText, badgeKind = "info", tipText = "", tipIsErr = false) {
+    const badge = $("#aca-web-sources-badge");
+    badge.text(badgeText).attr("class", `aca-chip aca-chip-${badgeKind}`);
+    const tipEl = $("#aca-web-sources-tip");
+    if (tipText) {
+        tipEl.text(tipText).toggleClass("is-err", Boolean(tipIsErr)).show();
+    } else {
+        tipEl.hide().text("");
+    }
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 25000) {
+    if (typeof AbortController === "undefined") {
+        return fetch(url, options);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+        if (err && err.name === "AbortError") {
+            throw new Error(`请求超时（超过 ${Math.round(timeoutMs / 1000)} 秒）`);
+        }
+        throw err;
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 function applyModalTheme(theme) {
-    const overlay = $("#aca-modal-overlay");
     const isNight = theme === "night";
-    overlay.toggleClass("aca-theme-night", isNight);
-    overlay.toggleClass("aca-theme-day", !isNight);
+    $("#aca-modal-overlay, #aca-alert-overlay")
+        .toggleClass("aca-theme-night", isNight)
+        .toggleClass("aca-theme-day", !isNight);
     $("#aca-theme-toggle-btn i")
         .toggleClass("fa-moon", isNight)
         .toggleClass("fa-sun", !isNight);
@@ -456,7 +626,8 @@ function renderPromptSlotDropdown() {
 
     const builtinGroup = $('<optgroup label="── 内置四大官方洗稿模式 ──"></optgroup>');
     for (const [key, info] of Object.entries(BUILTIN_MODES)) {
-        builtinGroup.append($("<option></option>").val(key).text(info.label));
+        const shortLabel = (info.label || "").replace(/（.*?）/g, "").trim() || info.label;
+        builtinGroup.append($("<option></option>").val(key).text(shortLabel));
     }
     selectEl.append(builtinGroup);
 
@@ -486,14 +657,18 @@ function updatePromptSlotUIState() {
     const deleteBtn = $("#aca-delete-slot-btn");
     const resetBtn = $("#aca-reset-prompt-btn");
 
+    const quickDesc = $("#aca-quick-mode-desc");
     if (BUILTIN_MODES[slotId]) {
         descHint.text(BUILTIN_MODES[slotId].desc);
+        if (quickDesc.length) quickDesc.text(BUILTIN_MODES[slotId].desc);
         updateBtn.hide();
         deleteBtn.hide();
         resetBtn.show();
     } else {
         const found = s.savedPromptSlots.find(item => item.id === slotId);
-        descHint.text(`当前使用自定义存档：【${found ? found.name : "自定义"}】（修改文本框后可点“保存覆盖当前存档”）`);
+        const cName = found ? found.name : "自定义";
+        descHint.text(`当前使用自定义存档：【${cName}】（修改文本框后可点“保存覆盖当前存档”）`);
+        if (quickDesc.length) quickDesc.text(`当前使用自定义存档：【${cName}】`);
         updateBtn.show();
         deleteBtn.show();
         resetBtn.hide();
@@ -916,11 +1091,11 @@ async function searchTavilyCandidates(customQueryStr) {
         payload.include_domains = ANIME_WIKI_DOMAINS;
     }
 
-    const res = await fetch("https://api.tavily.com/search", {
+    const res = await fetchWithTimeout("https://api.tavily.com/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
-    });
+    }, 25000);
 
     if (!res.ok) {
         throw new Error(`Tavily 接口请求失败 (${res.status})`);
@@ -959,7 +1134,7 @@ function renderWebSourcesSelector(items) {
     items.forEach((item, idx) => {
         const cleanPreview = purifyWikiMarkdown(item.content || item.raw_content || "").slice(0, 140) || "暂无摘要预览";
         const checkedAttr = (idx === 0 && item.isExactMatch) ? "checked" : "";
-        const badge = item.isExactMatch ? `<span style="color:#4caf50; font-size:0.78em; margin-left:4px;">[精准匹配]</span>` : "";
+        const badge = item.isExactMatch ? `<span class="aca-exact-badge">精准匹配</span>` : "";
         const row = $(`
             <label class="aca-web-source-item">
                 <input type="checkbox" class="aca-web-source-cb" data-idx="${idx}" ${checkedAttr} />
@@ -973,7 +1148,9 @@ function renderWebSourcesSelector(items) {
         listEl.append(row);
     });
 
+    setWebBoxState(`找到 ${items.length} 条`, "ok", "", false);
     $("#aca-web-sources-box").show();
+    scrollToAcaElement("#aca-web-sources-box");
 }
 
 // ==========================================
@@ -1016,7 +1193,13 @@ function extractCurrentMainPresetToBuiltin() {
         const context = getContext();
         const ccSettings = context?.chatCompletionSettings;
         if (!ccSettings || !Array.isArray(ccSettings.prompts)) {
-            setStatus("未检测到当前激活的 Chat Completion 预设，请改用“导入预设 JSON 文件”。", true);
+            setStatus("未检测到当前激活的 Chat Completion 预设。", false);
+            showAcaAlert({
+                type: "warn",
+                title: "未检测到当前主预设",
+                message: "当前未检测到可用的 Chat Completion 预设内容。",
+                hint: "请改用【导入 JSON】按钮直接导入预设文件。"
+            });
             return;
         }
         const nativeName = $("#settings_preset_openai option:selected").text() || "当前主预设固化版";
@@ -1034,7 +1217,13 @@ function extractCurrentMainPresetToBuiltin() {
         saveSettingsDebounced(); refreshSettingsSummaries();
         setStatus(`✅ 已成功提取【${s.builtinPresetName}】并固化到插件内部（共 ${s.builtinPresetContent.length} 字）。`);
     } catch (e) {
-        setStatus(`提取失败：${e.message}`, true);
+        setStatus("提取主预设失败，请查看错误弹窗。", false);
+            showAcaAlert({
+                type: "error",
+                title: "提取主预设失败",
+                message: `错误详情：${e.message}`,
+                hint: "请改用【导入 JSON】按钮手动导入预设文件。"
+            });
     }
 }
 
@@ -1098,7 +1287,7 @@ async function searchBangumiCharacters(keyword) {
     const charName = parts[0];
     const workFilter = parts.slice(1).join(" ").toLowerCase();
 
-    const response = await fetch("https://api.bgm.tv/v0/search/characters", {
+    const response = await fetchWithTimeout("https://api.bgm.tv/v0/search/characters", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -1384,7 +1573,13 @@ async function writeToWorldInfo(charName, adaptedContent) {
 // 阶段流转控制
 // ==========================================
 async function onCharacterLocked(charName, workName, baseBio, originalName = "") {
+    // 严格阶段控制：先隐藏旧的候选框、网页框与资料对比框，绝不提前露出未提取完整的资料
     $("#aca-candidates-box").hide();
+    $("#aca-review-workspace").hide();
+    $("#aca-raw-bio-text").val("");
+    $("#aca-preview-text").val("");
+    setSourceBadge("");
+
     pendingReviewState = {
         charName,
         workName,
@@ -1394,60 +1589,162 @@ async function onCharacterLocked(charName, workName, baseBio, originalName = "")
     };
 
     const s = extension_settings[MODULE_NAME];
+    const hasTavilyKey = Boolean((s.webSearchKey || "").trim());
 
-    if (s.enableTavily && (s.webSearchKey || "").trim()) {
+    // 分支 A：已启用 Tavily 且已填写密钥
+    if (s.enableTavily && hasTavilyKey) {
         const defaultQuery = buildWikiSearchQuery(charName, originalName, workName);
         $("#aca-tavily-query-input").val(defaultQuery);
 
         try {
-            setStatus(`已锁定【${charName}】，正在通过 Tavily 检索二次元百科词条...`);
+            setStatus(`已锁定【${charName}】，正在通过 Tavily 检索二次元百科词条...`, true);
             const webItems = await searchTavilyCandidates(defaultQuery);
 
             if (webItems && webItems.length > 0) {
                 pendingReviewState.tavilyResults = webItems;
                 renderWebSourcesSelector(webItems);
-                setStatus(`找到 ${webItems.length} 个百科词条，请勾选想要使用的链接（可多选），然后点【提取选中网页正文并洗稿】。`);
+                setStatus(`已找到 ${webItems.length} 个百科词条，请勾选并点【提取选中并洗稿】（提取完成后才显示资料框）。`, false);
                 return;
             } else {
                 pendingReviewState.tavilyResults = [];
-                $("#aca-web-sources-list").html(`<div style="font-size:0.82em; opacity:0.8; padding:6px;">未在限定百科站搜到匹配词条，可修改上方关键词点【重搜网页】，或点【跳过网页直洗】。</div>`);
+                $("#aca-web-sources-list").empty();
+                setWebBoxState(
+                    "0 条结果",
+                    "warn",
+                    "未在限定百科站点搜到匹配词条。可修改上方关键词点【重搜】，或前往【全部设置】关闭严格域名限定；若只想用 Bangumi 基础资料，请手动点【仅用 Bangumi 继续】。",
+                    false
+                );
                 $("#aca-web-sources-box").show();
-                setStatus(`未搜到匹配的百科词条，可微调上方搜索词重搜，或直接跳过网页直洗。`, true);
+                scrollToAcaElement("#aca-web-sources-box");
+                setStatus(`【${charName}】未搜到匹配的百科词条，等待你重搜或选择仅用 Bangumi 继续。`, false);
+                showAcaAlert({
+                    type: "warn",
+                    title: "未搜到匹配的百科词条",
+                    message: `Tavily 已正常响应，但没有在百科站点搜到【${charName}】的相关词条。`,
+                    hint: "建议：\n1. 缩短或更换上方搜索关键词（如只留中文名或日文原名）后点【重搜】；\n2. 在【全部设置 → Tavily 联网检索】中取消勾选“严格限定只搜二次元百科站点”；\n3. 或者手动点击【仅用 Bangumi 继续】。",
+                    primaryText: "我知道了",
+                    secondaryText: "去调整设置",
+                    onSecondary: () => openSettingsCard("aca-setting-card-tavily")
+                });
                 return;
             }
         } catch (err) {
-            setStatus(`Tavily 检索提示：${err.message}，已自动降级为直接洗稿...`);
+            // 关键修复：绝不静默降级直接弹出资料框，把报错弹窗独立展示并把决定权交回玩家
+            pendingReviewState.tavilyResults = [];
+            $("#aca-web-sources-list").empty();
+            setWebBoxState(
+                "检索失败",
+                "err",
+                `Tavily API 搜索报错：${err.message}。请先根据弹窗提示检查网络或密钥，再点【重搜】；如暂时无法联网，也可手动点【仅用 Bangumi 继续】。`,
+                true
+            );
+            $("#aca-web-sources-box").show();
+            scrollToAcaElement("#aca-web-sources-box");
+            setStatus(`【${charName}】的 Tavily 百科检索失败，已弹窗提醒，资料框暂不显示。`, false);
+            showApiErrorModal("Tavily 百科搜索", err, "aca-setting-card-tavily");
+            return;
         }
     }
 
-    await executeExtractionAndAdaptation([]);
+    // 分支 B：未填写 Tavily API 搜索密钥 或 已关闭联网检索 -> 弹窗明确提醒并由玩家确认
+    const reasonTitle = !s.enableTavily ? "已关闭 Tavily 联网检索" : "未填写 Tavily 搜索密钥";
+    const reasonMsg = !s.enableTavily
+        ? `当前已关闭 Tavily 联网检索，本次不会抓取萌娘百科等长篇资料。\n参考资料会变少，仅会显示并使用【${charName}】的 Bangumi 基础资料。`
+        : `检测到你尚未填写 Tavily API 搜索密钥（tvly-...），无法联网检索萌娘百科等词条。\n参考资料会变少，本次将仅显示并使用【${charName}】的 Bangumi 基础资料。`;
+
+    setStatus(`已锁定【${charName}】，等待你确认是否仅用 Bangumi 基础资料继续。`, false);
+    showAcaAlert({
+        type: "warn",
+        title: reasonTitle,
+        message: reasonMsg,
+        hint: "填好免费的 Tavily Key 后可抓回完整的外貌、服装、性格与台词资料，生成质量会明显更好。",
+        primaryText: "知道了，仅用 Bangumi 继续",
+        secondaryText: "去设置填写密钥",
+        onPrimary: () => {
+            executeExtractionAndAdaptation([], {
+                sourceLabel: "⚠️ 仅 Bangumi 基础资料（未配置/未启用 Tavily API 搜索）",
+                sourceIsWarn: true
+            });
+        },
+        onSecondary: () => openSettingsCard("aca-setting-card-tavily")
+    });
 }
 
-async function executeExtractionAndAdaptation(selectedWebItems) {
+async function executeExtractionAndAdaptation(selectedWebItems, options = {}) {
+    const isDirect = Boolean(options.isDirect);
+    const extractBtnSel = "#aca-extract-selected-btn";
     try {
-        $("#aca-web-sources-box").hide();
         const s = extension_settings[MODULE_NAME];
         const { charName, workName, baseBio } = pendingReviewState;
         const maxChars = Number(s.maxWikiChars) || 12000;
-
         const apiKey = (s.webSearchKey || "").trim();
-        const webBlocks = [];
-        for (let i = 0; i < selectedWebItems.length; i++) {
-            const item = selectedWebItems[i];
-            setStatus(`正在多通道全页提取第 ${i + 1}/${selectedWebItems.length} 个选中网页：${item.title || item.url} ...`);
-            const extracted = await fetchBestFullPageContent(item, apiKey);
-            const cleanBody = extracted.text || "";
 
-            if (cleanBody) {
-                const slicedBody = cleanBody.slice(0, maxChars);
-                const truncNote = cleanBody.length > maxChars
-                    ? `，原文共 ${cleanBody.length} 字，已截取前 ${maxChars} 字`
-                    : "";
-                webBlocks.push(
-                    `【选中来源 ${i + 1}：${item.title || "百科词条"}｜通道：${extracted.sourceLabel}｜${slicedBody.length}字${truncNote}】(${item.url})\n${slicedBody}`
-                );
+        const webBlocks = [];
+        const failedTitles = [];
+        let totalWikiChars = 0;
+
+        if (selectedWebItems.length > 0) {
+            setButtonLoading(extractBtnSel, true, "正在提取...");
+            $("#aca-skip-web-btn").prop("disabled", true);
+            // 提取过程中保持资料框隐藏，防止玩家误以为未提取完的数据就是全部资料
+            $("#aca-review-workspace").hide();
+
+            for (let i = 0; i < selectedWebItems.length; i++) {
+                const item = selectedWebItems[i];
+                const title = item.title || item.url || `网页 ${i + 1}`;
+                setStatus(`正在提取第 ${i + 1}/${selectedWebItems.length} 个百科网页：${title} ...`, true);
+                const extracted = await fetchBestFullPageContent(item, apiKey);
+                const cleanBody = extracted.text || "";
+
+                if (cleanBody) {
+                    const slicedBody = cleanBody.slice(0, maxChars);
+                    totalWikiChars += slicedBody.length;
+                    const truncNote = cleanBody.length > maxChars
+                        ? `，原文共 ${cleanBody.length} 字，已截取前 ${maxChars} 字`
+                        : "";
+                    webBlocks.push(
+                        `【选中来源 ${i + 1}：${title}｜通道：${extracted.sourceLabel}｜${slicedBody.length}字${truncNote}】(${item.url})\n${slicedBody}`
+                    );
+                } else {
+                    failedTitles.push(title);
+                }
+            }
+
+            // 若勾选的网页全部提取失败，停在网页源框并弹窗提醒，不直接弹出残缺资料框
+            if (webBlocks.length === 0) {
+                setButtonLoading(extractBtnSel, false);
+                $("#aca-skip-web-btn").prop("disabled", false);
+                setStatus(`选中的 ${selectedWebItems.length} 个网页正文提取均为空/失败，请重新勾选或查看弹窗。`, false);
+                showAcaAlert({
+                    type: "error",
+                    title: "选中网页正文提取失败",
+                    message: `你勾选的 ${selectedWebItems.length} 个网页均未能成功提取正文（可能被站点反爬拦截、网络异常或页面无有效文字）。`,
+                    hint: "建议：尝试勾选列表中的其他百科链接（如 moegirl.icu / Fandom / 百度百科）重试；或直接点下方【仍仅用 Bangumi 继续】。",
+                    primaryText: "返回重选网页",
+                    secondaryText: "仍仅用 Bangumi 继续",
+                    onSecondary: () => {
+                        executeExtractionAndAdaptation([], {
+                            sourceLabel: "⚠️ 仅 Bangumi 基础资料（选中网页提取失败）",
+                            sourceIsWarn: true
+                        });
+                    }
+                });
+                return;
+            }
+
+            if (failedTitles.length > 0) {
+                showAcaAlert({
+                    type: "warn",
+                    title: "部分百科网页提取失败",
+                    message: `以下网页未能取回正文，已跳过并先用其余成功的资料继续：\n· ${failedTitles.join("\n· ")}`,
+                    hint: "可能是对应站点网络受限或反爬拦截所致。",
+                    primaryText: "知道了"
+                });
             }
         }
+
+        // 所有资料提取完毕，此刻才隐藏网页选择框并一次性合并展示资料框
+        $("#aca-web-sources-box").hide();
 
         const manualBio = (s.manualBio || "").trim();
         let combinedBio = baseBio;
@@ -1458,22 +1755,52 @@ async function executeExtractionAndAdaptation(selectedWebItems) {
             combinedBio += `\n\n【用户手动补充设定资料】：\n${manualBio}`;
         }
 
+        let sourceBadgeText = options.sourceLabel || "";
+        let sourceIsWarn = Boolean(options.sourceIsWarn);
+        if (!sourceBadgeText) {
+            if (isDirect) {
+                sourceBadgeText = manualBio
+                    ? `来源：手动直洗 + 手动补充（${manualBio.length}字）`
+                    : "来源：手动直洗（未联网检索百科）";
+                sourceIsWarn = !manualBio;
+            } else if (webBlocks.length > 0) {
+                const manualTag = manualBio ? ` + 手动补充` : "";
+                sourceBadgeText = `✅ 资料已全部就绪：Bangumi + ${webBlocks.length}/${selectedWebItems.length} 个百科网页${manualTag}（百科正文共 ${totalWikiChars} 字）`;
+                sourceIsWarn = failedTitles.length > 0;
+            } else {
+                sourceBadgeText = "⚠️ 仅 Bangumi 基础资料（未附加百科网页）";
+                sourceIsWarn = true;
+            }
+        }
+        setSourceBadge(sourceBadgeText, sourceIsWarn);
+
         $("#aca-raw-bio-text").val(combinedBio);
-        $("#aca-preview-text").val("正在根据上方提取的资料生成洗稿档案，请稍候...");
+        $("#aca-preview-text").val("正在根据上方合并后的完整资料生成洗稿档案，请稍候...");
         $("#aca-review-workspace").show();
+        scrollToAcaElement("#aca-review-workspace");
 
         const apiTag = s.useExtraApi ? "[额外API]" : "[主API]";
         const modeLabel = $("#aca-prompt-slot-select option:selected").text();
-        const reqTag = ($("#aca-custom-requirement").val() || "").trim() ? " + 🎯最高优先级额外要求" : "";
-        setStatus(`正在通过 ${apiTag} 按【${modeLabel}${reqTag}】生成【${charName}】档案...`);
+        const reqTag = ($("#aca-custom-requirement").val() || "").trim() ? " + 🎯最高优要求" : "";
+        setStatus(`正在通过 ${apiTag} 按【${modeLabel}${reqTag}】生成【${charName}】档案...`, true);
 
         const adaptedText = await runAdaptationLLM(charName, workName, combinedBio);
 
         $("#aca-preview-text").val(adaptedText);
-        setStatus(`⏸️ 生成完成！请对比上下两个文本框：确认无误后点击下方绿色【确认无误，写入世界书】按钮。`);
+        setStatus(`生成完成！请核对下方两框内容，确认无误后点绿色【确认无误，写入世界书】。`, false);
     } catch (err) {
         console.error("[AnimeAdapter] 处理失败:", err);
-        setStatus(`❌ 失败：${err.message}`, true);
+        const s = extension_settings[MODULE_NAME];
+        $("#aca-preview-text").val("生成失败，请根据错误弹窗提示检查设置后点击上方【重洗】。");
+        setStatus(`本次洗稿未完成，请查看错误弹窗提示。`, false);
+        showApiErrorModal(
+            s.useExtraApi ? "额外 API 洗稿" : "主 API 洗稿",
+            err,
+            s.useExtraApi ? "aca-setting-card-api" : ""
+        );
+    } finally {
+        setButtonLoading(extractBtnSel, false);
+        $("#aca-skip-web-btn").prop("disabled", false);
     }
 }
 
@@ -1495,7 +1822,7 @@ function renderCandidates(items) {
         `);
 
         card.on("click", async () => {
-            setStatus(`正在拉取【${item.name}】Bangumi 基础档案...`);
+            setStatus(`正在拉取【${item.name}】Bangumi 基础档案...`, true);
             const detail = await fetchCharacterDetail(item.id);
             if (detail) {
                 await onCharacterLocked(detail.charName, detail.workName, detail.rawBio, detail.originalName);
@@ -1507,7 +1834,9 @@ function renderCandidates(items) {
         listEl.append(card);
     });
 
+    $("#aca-candidates-badge").text(`找到 ${items.length} 位 · 点选`);
     $("#aca-candidates-box").show();
+    scrollToAcaElement("#aca-candidates-box");
 }
 
 jQuery(async () => {
@@ -1530,6 +1859,25 @@ jQuery(async () => {
         }, 600);
     }
 
+    // 挂载独立报错/警告小弹窗至 body
+    $("body").append($tpl.filter("#aca-alert-overlay"));
+
+    // 独立报错/警告弹窗事件
+    $("#aca-alert-close-x").on("click", closeAcaAlert);
+    $("#aca-alert-overlay").on("click", function (e) {
+        if (e.target === this) closeAcaAlert();
+    });
+    $("#aca-alert-primary-btn").on("click", () => {
+        const fn = acaAlertCallbacks.primary;
+        closeAcaAlert();
+        if (fn) fn();
+    });
+    $("#aca-alert-secondary-btn").on("click", () => {
+        const fn = acaAlertCallbacks.secondary;
+        closeAcaAlert();
+        if (fn) fn();
+    });
+
     // 弹窗开关、Tab 切换、主题切换
     $("#aca-open-modal-from-drawer-btn").on("click", openAcaModal);
     $("#aca-modal-close-btn").on("click", closeAcaModal);
@@ -1537,8 +1885,12 @@ jQuery(async () => {
         if (e.target === this) closeAcaModal();
     });
     $(document).on("keydown.acaModal", function (e) {
-        if (e.key === "Escape" && $("#aca-modal-overlay").is(":visible")) {
-            closeAcaModal();
+        if (e.key === "Escape") {
+            if ($("#aca-alert-overlay").is(":visible")) {
+                closeAcaAlert();
+            } else if ($("#aca-modal-overlay").is(":visible")) {
+                closeAcaModal();
+            }
         }
     });
 
@@ -1610,11 +1962,19 @@ jQuery(async () => {
         const slotName = $("#aca-new-slot-name").val().trim();
         const promptContent = $("#aca-custom-prompt").val().trim();
         if (!slotName) {
-            setStatus("请先在输入框填写新存档名称！", true);
+            showAcaAlert({
+                type: "warn",
+                title: "缺少存档名称",
+                message: "请先在输入框填写新存档名称，再点击【另存新存档】。"
+            });
             return;
         }
         if (!promptContent) {
-            setStatus("提示词文本框为空，无法保存！", true);
+            showAcaAlert({
+                type: "warn",
+                title: "提示词为空",
+                message: "提示词文本框为空，无法保存为自定义存档。"
+            });
             return;
         }
         const newId = "custom_slot_" + Date.now();
@@ -1665,22 +2025,59 @@ jQuery(async () => {
     $("#aca-tavily-requery-btn").on("click", async () => {
         const customQuery = $("#aca-tavily-query-input").val().trim();
         if (!customQuery) {
-            setStatus("请先输入网页检索关键词！", true);
+            showAcaAlert({
+                type: "warn",
+                title: "缺少检索关键词",
+                message: "请先在重搜框中输入网页检索关键词（如角色中文名或日文原名）。"
+            });
             return;
         }
+        if (!(s.webSearchKey || "").trim()) {
+            showAcaAlert({
+                type: "warn",
+                title: "未填写 Tavily 搜索密钥",
+                message: "尚未填写 Tavily API Key，无法执行重搜。",
+                primaryText: "去设置填写密钥",
+                secondaryText: "我知道了",
+                onPrimary: () => openSettingsCard("aca-setting-card-tavily")
+            });
+            return;
+        }
+        setButtonLoading("#aca-tavily-requery-btn", true, "重搜中");
         try {
-            setStatus(`正在重新检索百科网页：${customQuery} ...`);
+            setStatus(`正在重新检索百科网页：${customQuery} ...`, true);
             const webItems = await searchTavilyCandidates(customQuery);
             pendingReviewState.tavilyResults = webItems || [];
             if (webItems && webItems.length > 0) {
                 renderWebSourcesSelector(webItems);
-                setStatus(`找到 ${webItems.length} 个百科词条，请勾选后点击提取。`);
+                setStatus(`重搜完成，找到 ${webItems.length} 个百科词条，请勾选后点击【提取选中并洗稿】。`, false);
             } else {
-                $("#aca-web-sources-list").html(`<div style="font-size:0.82em; opacity:0.8; padding:6px;">未搜到匹配词条，可换个关键词再试，或点击【跳过网页直洗】。</div>`);
-                setStatus(`未搜到匹配词条。`, true);
+                $("#aca-web-sources-list").empty();
+                setWebBoxState(
+                    "0 条结果",
+                    "warn",
+                    "未搜到匹配词条，请换个更简短的关键词再点【重搜】，或点【仅用 Bangumi 继续】。",
+                    false
+                );
+                setStatus(`重搜未找到匹配词条。`, false);
+                showAcaAlert({
+                    type: "warn",
+                    title: "未搜到匹配的百科词条",
+                    message: `使用关键词「${customQuery}」未在限定百科站搜到结果。`,
+                    hint: "建议简化关键词（如去掉作品名或只留原名），或在【全部设置 → Tavily 联网检索】关闭严格域名限定。"
+                });
             }
         } catch (err) {
-            setStatus(`重搜失败：${err.message}`, true);
+            setWebBoxState(
+                "重搜失败",
+                "err",
+                `重搜报错：${err.message}。请检查网络或密钥后重试。`,
+                true
+            );
+            setStatus(`重搜失败，请查看错误弹窗提示。`, false);
+            showApiErrorModal("Tavily 百科重搜", err, "aca-setting-card-tavily");
+        } finally {
+            setButtonLoading("#aca-tavily-requery-btn", false);
         }
     });
 
@@ -1694,7 +2091,12 @@ jQuery(async () => {
         });
 
         if (selectedItems.length === 0) {
-            setStatus("请至少勾选 1 个网页来源，或点击右侧【跳过网页直洗】。", true);
+            showAcaAlert({
+                type: "warn",
+                title: "尚未勾选百科网页",
+                message: "请至少勾选 1 个百科网页来源，再点击【提取选中并洗稿】。",
+                hint: "如果不需要百科网页，可点击旁边的【仅用 Bangumi 继续】。"
+            });
             return;
         }
 
@@ -1702,34 +2104,54 @@ jQuery(async () => {
     });
 
     $("#aca-skip-web-btn").on("click", async () => {
-        await executeExtractionAndAdaptation([]);
+        await executeExtractionAndAdaptation([], {
+            sourceLabel: "⚠️ 仅 Bangumi 基础资料（玩家手动跳过百科网页）",
+            sourceIsWarn: true
+        });
     });
 
     $("#aca-rerun-adapt-btn").on("click", async () => {
         const editedRawBio = $("#aca-raw-bio-text").val().trim();
         if (!editedRawBio) {
-            setStatus("原始参考资料框为空，无法重新洗稿！", true);
+            showAcaAlert({
+                type: "warn",
+                title: "原始资料为空",
+                message: "原始参考资料框为空，无法重新洗稿。"
+            });
             return;
         }
         const charName = pendingReviewState.charName || $("#aca-search-input").val().trim().split(/\s+/)[0] || "目标角色";
         const workName = pendingReviewState.workName || "动漫作品";
 
+        setButtonLoading("#aca-rerun-adapt-btn", true, "重洗中");
         try {
             $("#aca-preview-text").val("正在按当前选中的洗稿模式重新生成，请稍候...");
-            const reqTag = ($("#aca-custom-requirement").val() || "").trim() ? "（已附加🎯最高优先级额外要求）" : "";
-            setStatus(`正在基于编辑后的原始资料重新洗稿【${charName}】${reqTag}...`);
+            const reqTag = ($("#aca-custom-requirement").val() || "").trim() ? "（已附加🎯最高优要求）" : "";
+            setStatus(`正在基于框 1 资料重新洗稿【${charName}】${reqTag}...`, true);
             const adaptedText = await runAdaptationLLM(charName, workName, editedRawBio);
             $("#aca-preview-text").val(adaptedText);
-            setStatus(`⏸️ 重新洗稿完成！请检查结果，确认无误后点击【确认无误，写入世界书】。`);
+            setStatus(`重新洗稿完成！确认无误后点击【确认无误，写入世界书】。`, false);
         } catch (err) {
-            setStatus(`❌ 重新洗稿失败：${err.message}`, true);
+            $("#aca-preview-text").val("重新洗稿失败，请查看弹窗提示。");
+            setStatus(`重新洗稿失败，请查看错误弹窗提示。`, false);
+            showApiErrorModal(
+                s.useExtraApi ? "额外 API 重新洗稿" : "主 API 重新洗稿",
+                err,
+                s.useExtraApi ? "aca-setting-card-api" : ""
+            );
+        } finally {
+            setButtonLoading("#aca-rerun-adapt-btn", false);
         }
     });
 
     $("#aca-confirm-write-btn").on("click", async () => {
         const finalContent = $("#aca-preview-text").val().trim();
         if (!finalContent) {
-            setStatus("洗稿结果框为空，无法写入世界书！", true);
+            showAcaAlert({
+                type: "warn",
+                title: "没有可写入的内容",
+                message: "洗稿结果框为空，无法写入世界书。"
+            });
             return;
         }
 
@@ -1743,7 +2165,7 @@ jQuery(async () => {
         }
 
         try {
-            setStatus(`正在将【${charName}】写入世界书...`);
+            setStatus(`正在将【${charName}】写入世界书...`, true);
             const worldName = await writeToWorldInfo(charName, finalContent);
             setStatus(`✅ 已确认并成功写入世界书《${worldName}》！`);
 
@@ -1756,16 +2178,24 @@ jQuery(async () => {
             }
         } catch (err) {
             console.error("[AnimeAdapter] 写入世界书失败:", err);
-            setStatus(`❌ 写入世界书失败：${err.message}`, true);
+            setStatus(`写入世界书失败，请查看错误弹窗提示。`, false);
+            showAcaAlert({
+                type: "error",
+                title: "写入世界书失败",
+                message: `错误详情：${err.message}`,
+                hint: "请确保当前已打开一张角色卡（并非主页），再重试写入。"
+            });
         }
     });
 
     $("#aca-discard-review-btn").on("click", () => {
         $("#aca-review-workspace").hide();
         $("#aca-web-sources-box").hide();
+        $("#aca-candidates-box").hide();
         $("#aca-raw-bio-text").val("");
         $("#aca-preview-text").val("");
-        setStatus("已放弃本次生成，未写入世界书。");
+        setSourceBadge("");
+        setStatus("已放弃本次生成，未写入世界书。", false);
     });
 
     // 基础与高级设置事件绑定
@@ -1848,7 +2278,13 @@ jQuery(async () => {
                 saveSettingsDebounced(); refreshSettingsSummaries();
                 setStatus(`✅ 已导入预设【${s.builtinPresetName}】并固化到插件内部（共 ${s.builtinPresetContent.length} 字）。`);
             } catch (err) {
-                setStatus(`❌ 预设文件解析失败：请确保选择的是有效的酒馆预设 JSON 文件。`, true);
+                setStatus(`预设文件解析失败，请查看错误弹窗。`, false);
+                showAcaAlert({
+                    type: "error",
+                    title: "预设 JSON 解析失败",
+                    message: "未能从所选文件中解析出有效的预设内容。",
+                    hint: "请确认选择的是 SillyTavern 导出的完整预设 .json 文件。"
+                });
             }
             $("#aca-preset-file-input").val("");
         };
@@ -1888,11 +2324,15 @@ jQuery(async () => {
         const baseUrl = (s.apiUrl || "").trim().replace(/\/+$/, "");
         const apiKey = (s.apiKey || "").trim();
         if (!baseUrl) {
-            setStatus("请先填写额外 API 的 Base URL 地址！", true);
+            showAcaAlert({
+                type: "warn",
+                title: "缺少 API 地址",
+                message: "请先填写额外 API 的端点地址（Base URL，如 https://xxx/v1）。"
+            });
             return;
         }
         try {
-            setStatus("正在从额外 API 拉取模型列表...");
+            setStatus("正在从额外 API 拉取模型列表...", true);
             const modelsUrl = baseUrl.endsWith("/models") ? baseUrl : `${baseUrl}/models`;
             const headers = {};
             if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
@@ -1903,7 +2343,13 @@ jQuery(async () => {
             const models = (data.data || []).map(m => m.id).filter(Boolean).sort();
 
             if (models.length === 0) {
-                setStatus("接口返回成功，但未找到可用模型列表，请手动输入模型名。", true);
+                setStatus("接口未返回模型列表，请手动输入模型名。", false);
+                showAcaAlert({
+                    type: "warn",
+                    title: "未获取到模型列表",
+                    message: "接口已响应，但返回的数据中没有可用模型列表。",
+                    hint: "请直接在【模型名称】输入框手动填写模型名（如 gemini-2.5-flash 或 deepseek-chat）。"
+                });
                 return;
             }
 
@@ -1919,7 +2365,8 @@ jQuery(async () => {
             }
             setStatus(`✅ 成功拉取 ${models.length} 个模型，可在下拉框中选择。`);
         } catch (err) {
-            setStatus(`拉取模型失败：${err.message}（可直接手动输入模型名）`, true);
+            setStatus(`拉取模型失败，请查看错误弹窗提示。`, false);
+            showApiErrorModal("拉取额外 API 模型列表", err, "aca-setting-card-api");
         }
     });
 
@@ -1947,27 +2394,38 @@ jQuery(async () => {
         setStatus("已恢复默认清洗正则规则。");
     });
 
-    // 按钮 1：Bangumi 第一级锚定 -> 列出 Tavily 百科网页源供选择
+    // 按钮 1：Bangumi 第一级锚定 -> 列出候选或进入 Tavily 百科网页源选择
     $("#aca-search-btn").on("click", async () => {
         const query = $("#aca-search-input").val().trim();
         if (!query) {
-            setStatus("请先输入动漫角色名称（例如：碧翠丝 re0 或 莉赛特·卡拉）", true);
+            showAcaAlert({
+                type: "warn",
+                title: "请输入角色名",
+                message: "请先输入动漫角色名称（例如：中野梓 轻音、碧翠丝 re0 或 莉赛特·卡拉）。"
+            });
             return;
         }
 
+        // 开始新一轮搜索时隐藏旧结果与旧资料框，防止误读
+        $("#aca-candidates-box").hide();
+        $("#aca-web-sources-box").hide();
+        $("#aca-review-workspace").hide();
+        setSourceBadge("");
+        setButtonLoading("#aca-search-btn", true, "正在检索 Bangumi...");
+
         try {
-            $("#aca-candidates-box").hide();
-            $("#aca-web-sources-box").hide();
-            setStatus(`正在 Bangumi 数据库定位角色：${query} ...`);
+            setStatus(`正在 Bangumi 数据库定位角色：${query} ...`, true);
             const results = await searchBangumiCharacters(query);
 
             if (!results || results.length === 0) {
                 const parts = query.split(/\s+/);
+                setStatus(`Bangumi 未找到【${parts[0]}】条目，转为直接通过百科搜索...`, true);
                 await onCharacterLocked(parts[0], parts.slice(1).join(" ") || "动漫作品", `用户检索角色：${query}`, parts[0]);
                 return;
             }
 
             if (results.length === 1) {
+                setStatus(`已精确匹配【${results[0].name}】，正在拉取 Bangumi 档案...`, true);
                 const detail = await fetchCharacterDetail(results[0].id);
                 if (detail) {
                     await onCharacterLocked(detail.charName, detail.workName, detail.rawBio, detail.originalName);
@@ -1975,35 +2433,51 @@ jQuery(async () => {
                     await onCharacterLocked(results[0].name, "动漫作品", results[0].summary || "", results[0].name);
                 }
             } else {
-                setStatus(`找到 ${results.length} 个同名/相似角色，请在下方点击选择：`);
+                setStatus(`找到 ${results.length} 个同名/相似角色，已在下方弹出列表，请点击锁定。`, false);
                 renderCandidates(results);
             }
         } catch (err) {
-            setStatus(`检索出错：${err.message}（可尝试点击“⚡ 直接洗稿”）`, true);
+            setStatus(`Bangumi 检索失败，请查看错误弹窗提示。`, false);
+            showApiErrorModal("Bangumi 角色检索", err);
+        } finally {
+            setButtonLoading("#aca-search-btn", false);
         }
     });
 
     // 按钮 2：随机抽卡
     $("#aca-random-btn").on("click", async () => {
+        $("#aca-candidates-box").hide();
         $("#aca-web-sources-box").hide();
+        $("#aca-review-workspace").hide();
+        setSourceBadge("");
         const pick = RANDOM_POOL[Math.floor(Math.random() * RANDOM_POOL.length)];
         $("#aca-search-input").val(`${pick.name} ${pick.work}`);
-        await onCharacterLocked(
-            pick.name,
-            pick.work,
-            `角色名：${pick.name}，出自作品：《${pick.work}》。`,
-            pick.name
-        );
+        setButtonLoading("#aca-random-btn", true, "抽卡中...");
+        try {
+            await onCharacterLocked(
+                pick.name,
+                pick.work,
+                `角色名：${pick.name}，出自作品：《${pick.work}》。`,
+                pick.name
+            );
+        } finally {
+            setButtonLoading("#aca-random-btn", false);
+        }
     });
 
-    // 按钮 3：直接洗稿
+    // 按钮 3：直接洗稿（玩家主动跳过检索）
     $("#aca-direct-btn").on("click", async () => {
-        $("#aca-web-sources-box").hide();
         const query = $("#aca-search-input").val().trim();
         if (!query) {
-            setStatus("请先输入角色名（建议格式：角色名 作品名）", true);
+            showAcaAlert({
+                type: "warn",
+                title: "请输入角色名",
+                message: "直接洗稿前请先输入角色名（建议格式：角色名 作品名）。"
+            });
             return;
         }
+        $("#aca-candidates-box").hide();
+        $("#aca-web-sources-box").hide();
         const parts = query.split(/\s+/);
         const charName = parts[0];
         const workName = parts.slice(1).join(" ") || "已知动漫作品";
@@ -2015,6 +2489,11 @@ jQuery(async () => {
             baseBio: `用户指定角色：【${charName}】（作品参考：${workName}）。`,
             tavilyResults: []
         };
-        await executeExtractionAndAdaptation([]);
+        setButtonLoading("#aca-direct-btn", true, "直洗中...");
+        try {
+            await executeExtractionAndAdaptation([], { isDirect: true });
+        } finally {
+            setButtonLoading("#aca-direct-btn", false);
+        }
     });
 });

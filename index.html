@@ -2,7 +2,7 @@
 <div id="anime-char-importer-settings" class="extension_container">
     <div class="inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b>✨ 同人角色世界书生成器 v1.8.0（Anime Character Adapter）</b>
+            <b>✨ 同人角色世界书生成器 v1.8.1（Anime Character Adapter）</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
@@ -23,7 +23,7 @@
         <div class="aca-top-card">
             <div class="aca-brand-area">
                 <div class="aca-brand-title">同人角色世界书</div>
-                <div class="aca-brand-sub">Anime Character Adapter v1.8.0</div>
+                <div class="aca-brand-sub">Anime Character Adapter v1.8.1</div>
             </div>
             <div class="aca-top-actions">
                 <button id="aca-theme-toggle-btn" class="aca-icon-circle aca-icon-solid" title="切换日间 / 夜间外观">
@@ -53,12 +53,33 @@
             <!-- ========================================== -->
             <div id="aca-tab-main" class="aca-tab-pane active">
 
-                <!-- 卡片 1：检索与抽卡 -->
+                <!-- 卡片 1（最顶部）：先选洗稿模式 + 最高优先级额外要求 -->
                 <div class="aca-card">
-                    <div class="aca-card-label">🔍 定位动漫角色</div>
-                    <input type="text" id="aca-search-input" class="aca-input" placeholder="输入角色名（可加空格+作品名，如: 碧翠丝 re0）" />
-                    <div class="aca-btn-grid">
-                        <button id="aca-search-btn" class="aca-btn aca-btn-accent">
+                    <div class="aca-field-group">
+                        <label class="aca-card-label" for="aca-prompt-slot-select">🎭 1. 洗稿模式 / 提示词存档</label>
+                        <select id="aca-prompt-slot-select" class="aca-select"></select>
+                        <div id="aca-quick-mode-desc" class="aca-quick-mode-desc"></div>
+                    </div>
+
+                    <div class="aca-divider"></div>
+
+                    <div class="aca-field-group">
+                        <div class="aca-row-nowrap">
+                            <label class="aca-card-label aca-label-ellipsis" for="aca-custom-requirement">🎯 洗稿前额外要求（最高优）</label>
+                            <button id="aca-clear-custom-req-btn" class="aca-btn-mini aca-btn-noshink" title="清空当前额外要求">
+                                <i class="fa-solid fa-eraser"></i> 清空
+                            </button>
+                        </div>
+                        <textarea id="aca-custom-requirement" class="aca-textarea" rows="2" placeholder="可留空。填写后无条件覆盖原著设定与洗稿词，如：头发改成黑色；设定为我的亲妹妹；被我用魔法召唤而来..."></textarea>
+                    </div>
+                </div>
+
+                <!-- 卡片 2：定位动漫角色（紧随模式与要求之下） -->
+                <div class="aca-card">
+                    <div class="aca-card-label">🔍 2. 定位动漫角色</div>
+                    <input type="text" id="aca-search-input" class="aca-input" placeholder="输入角色名（可加空格+作品名，如: 中野梓 轻音）" />
+                    <div class="aca-btn-grid-search">
+                        <button id="aca-search-btn" class="aca-btn aca-btn-accent aca-btn-span-full">
                             <i class="fa-solid fa-magnifying-glass"></i> 检索角色
                         </button>
                         <button id="aca-random-btn" class="aca-btn">
@@ -70,65 +91,56 @@
                     </div>
                 </div>
 
-                <!-- 卡片 2：洗稿模式 + 最高优先级要求框 -->
-                <div class="aca-card">
-                    <div class="aca-field-group">
-                        <label class="aca-card-label" for="aca-prompt-slot-select">🎭 当前洗稿模式 / 提示词存档</label>
-                        <select id="aca-prompt-slot-select" class="aca-select"></select>
-                    </div>
-
-                    <div class="aca-divider"></div>
-
-                    <div class="aca-field-group">
-                        <div class="aca-row-between">
-                            <label class="aca-card-label" for="aca-custom-requirement" style="margin:0;">🎯 洗稿前额外要求（最高优先级）</label>
-                            <button id="aca-clear-custom-req-btn" class="aca-btn-mini" title="清空当前额外要求">
-                                <i class="fa-solid fa-eraser"></i> 清空
-                            </button>
-                        </div>
-                        <textarea id="aca-custom-requirement" class="aca-textarea" rows="2" placeholder="可留空。填写后无条件覆盖原著设定与洗稿词，如：头发改成黑色；设定为我的亲妹妹；设定为被我用魔法召唤而来..."></textarea>
-                    </div>
+                <!-- 独立流程进度提示条（仅显示正常进度，绝不与报错/搜索结果混用） -->
+                <div id="aca-status" class="aca-status-banner">
+                    <i class="fa-solid fa-circle-info aca-status-icon"></i>
+                    <span id="aca-status-text">准备就绪：先选好上方模式与要求，再输入角色名检索或随机抽卡。</span>
                 </div>
 
-                <!-- 状态提示栏 -->
-                <div id="aca-status" class="aca-status-banner">准备就绪：输入角色名或点击随机抽卡开始。</div>
-
-                <!-- 阶段 A：Bangumi 候选角色区 -->
-                <div id="aca-candidates-box" class="aca-card" style="display:none;">
-                    <div class="aca-card-label">第一步：请选择匹配的动漫角色（点击锁定）</div>
+                <!-- 独立搜索结果框 A：Bangumi 候选角色选择框 -->
+                <div id="aca-candidates-box" class="aca-card aca-result-card" style="display:none;">
+                    <div class="aca-row-nowrap">
+                        <div class="aca-card-label aca-label-ellipsis">👤 请选择匹配的动漫角色</div>
+                        <span id="aca-candidates-badge" class="aca-chip aca-chip-info">点击锁定</span>
+                    </div>
                     <div id="aca-candidates-list" class="aca-list-stack"></div>
                 </div>
 
-                <!-- 阶段 B：Tavily 搜索源多选列表区 -->
-                <div id="aca-web-sources-box" class="aca-card" style="display:none;">
-                    <div class="aca-card-label">第二步：勾选要提取正文的百科网页</div>
+                <!-- 独立搜索结果框 B：Tavily 百科网页源勾选框 -->
+                <div id="aca-web-sources-box" class="aca-card aca-result-card" style="display:none;">
+                    <div class="aca-row-nowrap">
+                        <div class="aca-card-label aca-label-ellipsis">🌐 百科网页源（可多选）</div>
+                        <span id="aca-web-sources-badge" class="aca-chip aca-chip-info">待选择</span>
+                    </div>
+                    <div id="aca-web-sources-tip" class="aca-web-tip" style="display:none;"></div>
                     <div class="aca-inline-row">
                         <input type="text" id="aca-tavily-query-input" class="aca-input" style="flex:1;" placeholder="微调网页检索关键词..." />
-                        <button id="aca-tavily-requery-btn" class="aca-btn aca-btn-compact" title="修改关键词后重新检索百科网页">
+                        <button id="aca-tavily-requery-btn" class="aca-btn aca-btn-compact aca-btn-noshink" title="修改关键词后重新检索百科网页">
                             <i class="fa-solid fa-rotate"></i> 重搜
                         </button>
                     </div>
-                    <div id="aca-web-sources-list" class="aca-list-stack" style="max-height:280px;"></div>
-                    <div class="aca-btn-grid aca-btn-grid-2">
+                    <div id="aca-web-sources-list" class="aca-list-stack" style="max-height:290px;"></div>
+                    <div class="aca-btn-grid-web">
                         <button id="aca-extract-selected-btn" class="aca-btn aca-btn-accent">
                             <i class="fa-solid fa-file-arrow-down"></i> 提取选中并洗稿
                         </button>
-                        <button id="aca-skip-web-btn" class="aca-btn" title="不提取网页，直接用 Bangumi 基础信息洗稿">
-                            跳过网页直洗
+                        <button id="aca-skip-web-btn" class="aca-btn" title="不使用百科网页，仅用 Bangumi 基础信息继续洗稿">
+                            仅用 Bangumi 继续
                         </button>
                     </div>
                 </div>
 
-                <!-- 阶段 C：双框审核对比区 -->
+                <!-- 阶段 C：双框审核对比区（仅在全部资料提取完成后一起显示） -->
                 <div id="aca-review-workspace" class="aca-card aca-review-card" style="display:none;">
                     <div class="aca-field-group">
-                        <div class="aca-row-between">
-                            <span class="aca-card-label" style="margin:0;">📚 1. 原著参考资料（可编辑）</span>
-                            <button id="aca-rerun-adapt-btn" class="aca-btn-mini" title="按当前选中的洗稿模式与框内原始资料重新生成">
-                                <i class="fa-solid fa-rotate-right"></i> 基于此资料重洗
+                        <div class="aca-row-nowrap">
+                            <span class="aca-card-label aca-label-ellipsis">📚 1. 原著参考资料（可编辑）</span>
+                            <button id="aca-rerun-adapt-btn" class="aca-btn-mini aca-btn-noshink" title="按当前选中的洗稿模式与框内原始资料重新生成">
+                                <i class="fa-solid fa-rotate-right"></i> 重洗
                             </button>
                         </div>
-                        <textarea id="aca-raw-bio-text" class="aca-textarea" rows="7" placeholder="此处将展示 Bangumi 档案与勾选网页净化后的原著角色正文资料..."></textarea>
+                        <div id="aca-raw-source-badge" class="aca-source-summary-bar" style="display:none;"></div>
+                        <textarea id="aca-raw-bio-text" class="aca-textarea" rows="7" placeholder="全部资料提取完成后，此处将合并展示 Bangumi 档案与百科正文..."></textarea>
                     </div>
 
                     <div class="aca-divider"></div>
@@ -168,7 +180,7 @@
             <div id="aca-tab-settings" class="aca-tab-pane">
 
                 <!-- 1. Tavily 联网检索 -->
-                <details class="aca-setting-card">
+                <details id="aca-setting-card-tavily" class="aca-setting-card">
                     <summary class="aca-setting-summary">
                         <span class="aca-setting-title">Tavily 联网检索</span>
                         <span class="aca-setting-meta">
@@ -197,7 +209,7 @@
                 </details>
 
                 <!-- 2. 额外 API 通道 -->
-                <details class="aca-setting-card">
+                <details id="aca-setting-card-api" class="aca-setting-card">
                     <summary class="aca-setting-summary">
                         <span class="aca-setting-title">额外 API 通道</span>
                         <span class="aca-setting-meta">
@@ -220,7 +232,7 @@
                             <label class="aca-sub-label">模型名称 (Model)：</label>
                             <div class="aca-inline-row">
                                 <input type="text" id="aca-api-model" class="aca-input" placeholder="例如: gemini-2.5-flash 或 deepseek-chat" style="flex:1;" />
-                                <button id="aca-fetch-models-btn" class="aca-btn aca-btn-compact" title="从该接口拉取可用模型">
+                                <button id="aca-fetch-models-btn" class="aca-btn aca-btn-compact aca-btn-noshink" title="从该接口拉取可用模型">
                                     <i class="fa-solid fa-cloud-arrow-down"></i> 拉取
                                 </button>
                             </div>
@@ -241,7 +253,7 @@
                 </details>
 
                 <!-- 3. 内置专用预设 -->
-                <details class="aca-setting-card">
+                <details id="aca-setting-card-preset" class="aca-setting-card">
                     <summary class="aca-setting-summary">
                         <span class="aca-setting-title">内置专用预设</span>
                         <span class="aca-setting-meta">
@@ -281,7 +293,7 @@
                 </details>
 
                 <!-- 4. 洗稿提示词与多槽位存档 -->
-                <details class="aca-setting-card">
+                <details id="aca-setting-card-prompt" class="aca-setting-card">
                     <summary class="aca-setting-summary">
                         <span class="aca-setting-title">洗稿提示词与存档</span>
                         <span class="aca-setting-meta">
@@ -295,7 +307,7 @@
 
                         <div class="aca-inline-row">
                             <input type="text" id="aca-new-slot-name" class="aca-input" style="flex:1;" placeholder="输入新存档名称..." />
-                            <button id="aca-save-new-slot-btn" class="aca-btn aca-btn-compact" title="将当前文本框内的提示词保存为新的自定义存档">
+                            <button id="aca-save-new-slot-btn" class="aca-btn aca-btn-compact aca-btn-noshink" title="将当前文本框内的提示词保存为新的自定义存档">
                                 <i class="fa-solid fa-floppy-disk"></i> 另存新存档
                             </button>
                         </div>
@@ -315,7 +327,7 @@
                 </details>
 
                 <!-- 5. 全局手动补充设定资料 -->
-                <details class="aca-setting-card">
+                <details id="aca-setting-card-manual" class="aca-setting-card">
                     <summary class="aca-setting-summary">
                         <span class="aca-setting-title">全局手动补充资料</span>
                         <span class="aca-setting-meta">
@@ -331,7 +343,7 @@
                 </details>
 
                 <!-- 6. 输出清洗正则 -->
-                <details class="aca-setting-card">
+                <details id="aca-setting-card-regex" class="aca-setting-card">
                     <summary class="aca-setting-summary">
                         <span class="aca-setting-title">输出清洗正则</span>
                         <span class="aca-setting-meta">
@@ -372,6 +384,27 @@
                 </div>
 
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- 独立报错 / 警告专用小弹窗（与进度条、搜索结果框彻底分离） -->
+<div id="aca-alert-overlay" class="aca-alert-overlay aca-theme-day" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="aca-alert-title">
+    <div id="aca-alert-dialog" class="aca-alert-dialog is-warn">
+        <div class="aca-alert-header">
+            <span id="aca-alert-icon" class="aca-alert-icon">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </span>
+            <div id="aca-alert-title" class="aca-alert-title">提示</div>
+            <button id="aca-alert-close-x" class="aca-alert-x" title="关闭提示">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <div id="aca-alert-message" class="aca-alert-message"></div>
+        <div id="aca-alert-hint" class="aca-alert-hint" style="display:none;"></div>
+        <div class="aca-alert-actions">
+            <button id="aca-alert-secondary-btn" class="aca-btn aca-btn-compact" style="display:none;"></button>
+            <button id="aca-alert-primary-btn" class="aca-btn aca-btn-compact aca-btn-accent">我知道了</button>
         </div>
     </div>
 </div>
