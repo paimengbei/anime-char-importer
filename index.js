@@ -427,8 +427,174 @@ function openSettingsCard(cardId) {
     }
 }
 
+const acaModalDragState = {
+    x: 0,
+    y: 0,
+    dragging: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+    lastTapTime: 0
+};
+
+function isDialogOpen(el) {
+    if (!el) return false;
+    return Boolean(el.open || el.classList.contains("aca-fallback-open"));
+}
+
+function syncAcaViewportMetrics() {
+    const vv = window.visualViewport;
+    let topPx = "0px";
+    let leftPx = "0px";
+    let widthVal = "100%";
+    let heightVal = "100%";
+
+    if (vv && Math.abs((vv.scale || 1) - 1) < 0.05) {
+        const h = Math.max(280, Math.round(vv.height || window.innerHeight || 600));
+        const w = Math.max(260, Math.round(vv.width || window.innerWidth || 360));
+        const top = Math.max(0, Math.round(vv.offsetTop || 0));
+        const left = Math.max(0, Math.round(vv.offsetLeft || 0));
+        topPx = `${top}px`;
+        leftPx = `${left}px`;
+        widthVal = `${w}px`;
+        heightVal = `${h}px`;
+    }
+
+    const targets = [
+        document.getElementById("aca-modal-overlay"),
+        document.getElementById("aca-alert-overlay")
+    ];
+    for (const el of targets) {
+        if (!el) continue;
+        el.style.setProperty("--aca-vv-top", topPx);
+        el.style.setProperty("--aca-vv-left", leftPx);
+        el.style.setProperty("--aca-vv-w", widthVal);
+        el.style.setProperty("--aca-vv-h", heightVal);
+    }
+
+    // 视口变化（如弹出输入法或横竖屏切换）时重新钳制拖动偏移，防止顶部跑出屏幕
+    clampAndApplyModalPosition();
+}
+
+function resetModalPosition() {
+    acaModalDragState.x = 0;
+    acaModalDragState.y = 0;
+    const shell = document.getElementById("aca-modal-shell");
+    if (shell) {
+        shell.style.transform = "translate3d(0px, 0px, 0px)";
+    }
+}
+
+function clampAndApplyModalPosition() {
+    const overlay = document.getElementById("aca-modal-overlay");
+    const shell = document.getElementById("aca-modal-shell");
+    if (!overlay || !shell || !isDialogOpen(overlay)) return;
+
+    const ovRect = overlay.getBoundingClientRect();
+    const shW = shell.offsetWidth || ovRect.width;
+    const shH = shell.offsetHeight || ovRect.height;
+
+    const maxX = Math.max(0, Math.floor((ovRect.width - shW) / 2) - 4);
+    const baseTop = (ovRect.height - shH) / 2;
+    const minY = Math.min(0, -Math.floor(baseTop) + 6);
+    const maxY = Math.max(0, Math.floor(ovRect.height - baseTop - 72));
+
+    acaModalDragState.x = Math.max(-maxX, Math.min(maxX, acaModalDragState.x));
+    acaModalDragState.y = Math.max(minY, Math.min(maxY, acaModalDragState.y));
+    shell.style.transform = `translate3d(${Math.round(acaModalDragState.x)}px, ${Math.round(acaModalDragState.y)}px, 0px)`;
+}
+
+function openDialogOverlay(el) {
+    if (!el) return;
+    syncAcaViewportMetrics();
+    // 清理可能残留的内联 display，避免破坏 flex 居中
+    el.style.removeProperty("display");
+    el.style.removeProperty("opacity");
+
+    if (typeof el.showModal === "function") {
+        try {
+            if (!el.open) {
+                el.showModal();
+            }
+            el.classList.remove("aca-fallback-open");
+            return;
+        } catch (err) {
+            console.warn("[AnimeAdapter] showModal 降级回退:", err);
+        }
+    }
+    el.setAttribute("open", "");
+    el.classList.add("aca-fallback-open");
+}
+
+function closeDialogOverlay(el) {
+    if (!el) return;
+    el.classList.remove("aca-fallback-open");
+    if (typeof el.close === "function") {
+        try {
+            if (el.open) el.close();
+        } catch (err) {
+            el.removeAttribute("open");
+        }
+    } else {
+        el.removeAttribute("open");
+    }
+}
+
+function initAcaModalDrag() {
+    const topCard = document.getElementById("aca-top-card");
+    const shell = document.getElementById("aca-modal-shell");
+    if (!topCard || !shell) return;
+
+    topCard.addEventListener("pointerdown", (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        if (e.target && e.target.closest("button, .aca-top-actions")) return;
+
+        // 双击顶部栏快速回正居中
+        const now = Date.now();
+        if (now - acaModalDragState.lastTapTime < 300) {
+            acaModalDragState.lastTapTime = 0;
+            resetModalPosition();
+            return;
+        }
+        acaModalDragState.lastTapTime = now;
+
+        acaModalDragState.dragging = true;
+        acaModalDragState.pointerId = e.pointerId;
+        acaModalDragState.startX = e.clientX;
+        acaModalDragState.startY = e.clientY;
+        acaModalDragState.origX = acaModalDragState.x;
+        acaModalDragState.origY = acaModalDragState.y;
+        topCard.classList.add("is-dragging");
+
+        if (typeof topCard.setPointerCapture === "function") {
+            try { topCard.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+    });
+
+    topCard.addEventListener("pointermove", (e) => {
+        if (!acaModalDragState.dragging || e.pointerId !== acaModalDragState.pointerId) return;
+        acaModalDragState.x = acaModalDragState.origX + (e.clientX - acaModalDragState.startX);
+        acaModalDragState.y = acaModalDragState.origY + (e.clientY - acaModalDragState.startY);
+        clampAndApplyModalPosition();
+    });
+
+    const endDrag = (e) => {
+        if (!acaModalDragState.dragging) return;
+        if (e && e.pointerId !== undefined && e.pointerId !== acaModalDragState.pointerId) return;
+        acaModalDragState.dragging = false;
+        acaModalDragState.pointerId = null;
+        topCard.classList.remove("is-dragging");
+    };
+
+    topCard.addEventListener("pointerup", endDrag);
+    topCard.addEventListener("pointercancel", endDrag);
+}
+
 function closeAcaAlert() {
-    $("#aca-alert-overlay").fadeOut(110);
+    const el = document.getElementById("aca-alert-overlay");
+    closeDialogOverlay(el);
     acaAlertCallbacks = { primary: null, secondary: null };
 }
 
@@ -465,7 +631,7 @@ function showAcaAlert({
         $("#aca-alert-secondary-btn").hide().text("");
     }
 
-    $("#aca-alert-overlay").fadeIn(120);
+    openDialogOverlay(document.getElementById("aca-alert-overlay"));
 }
 
 function diagnoseApiError(err, sceneName = "接口") {
@@ -588,13 +754,19 @@ function refreshSettingsSummaries() {
 
 function openAcaModal() {
     refreshSettingsSummaries();
-    $("#aca-modal-overlay").fadeIn(140);
+    resetModalPosition();
+    openDialogOverlay(document.getElementById("aca-modal-overlay"));
+    requestAnimationFrame(() => {
+        syncAcaViewportMetrics();
+        resetModalPosition();
+    });
     // 关闭魔棒菜单防止遮挡
     $("#extensionsMenu").hide();
 }
 
 function closeAcaModal() {
-    $("#aca-modal-overlay").fadeOut(120);
+    closeAcaAlert();
+    closeDialogOverlay(document.getElementById("aca-modal-overlay"));
 }
 
 function injectMagicWandEntry() {
@@ -1878,6 +2050,34 @@ jQuery(async () => {
         if (fn) fn();
     });
 
+    // 原生 <dialog> cancel 事件（按 ESC 或部分手机返回键时安全关闭，不留残影）
+    const modalDialogEl = document.getElementById("aca-modal-overlay");
+    const alertDialogEl = document.getElementById("aca-alert-overlay");
+    if (alertDialogEl) {
+        alertDialogEl.addEventListener("cancel", (e) => {
+            e.preventDefault();
+            closeAcaAlert();
+        });
+    }
+    if (modalDialogEl) {
+        modalDialogEl.addEventListener("cancel", (e) => {
+            e.preventDefault();
+            closeAcaModal();
+        });
+    }
+
+    // 监听手机可视视口变化（地址栏伸缩、虚拟键盘弹起/收起、横竖屏旋转）
+    syncAcaViewportMetrics();
+    window.addEventListener("resize", syncAcaViewportMetrics);
+    window.addEventListener("orientationchange", syncAcaViewportMetrics);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", syncAcaViewportMetrics);
+        window.visualViewport.addEventListener("scroll", syncAcaViewportMetrics);
+    }
+
+    // 初始化顶部栏拖动 & 双击回中
+    initAcaModalDrag();
+
     // 弹窗开关、Tab 切换、主题切换
     $("#aca-open-modal-from-drawer-btn").on("click", openAcaModal);
     $("#aca-modal-close-btn").on("click", closeAcaModal);
@@ -1886,9 +2086,11 @@ jQuery(async () => {
     });
     $(document).on("keydown.acaModal", function (e) {
         if (e.key === "Escape") {
-            if ($("#aca-alert-overlay").is(":visible")) {
+            if (isDialogOpen(alertDialogEl)) {
+                e.preventDefault();
                 closeAcaAlert();
-            } else if ($("#aca-modal-overlay").is(":visible")) {
+            } else if (isDialogOpen(modalDialogEl)) {
+                e.preventDefault();
                 closeAcaModal();
             }
         }

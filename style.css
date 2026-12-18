@@ -1,5 +1,5 @@
 /* ==========================================
-   同人角色世界书生成器 v1.8.1 专属样式
+   同人角色世界书生成器 v1.8.2 专属样式
    ========================================== */
 
 /* 侧边抽屉轻量启动卡 */
@@ -79,17 +79,53 @@
     --aca-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
 }
 
-.aca-modal-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(20, 28, 25, 0.55);
+/* 原生 <dialog> 顶层渲染强隔离：彻底免疫 SillyTavern html translateZ(0) 与美化主题干扰 */
+dialog#aca-modal-overlay,
+dialog#aca-alert-overlay {
+    position: fixed !important;
+    top: var(--aca-vv-top, 0px) !important;
+    left: var(--aca-vv-left, 0px) !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: var(--aca-vv-w, 100%) !important;
+    height: var(--aca-vv-h, 100%) !important;
+    max-width: none !important;
+    max-height: none !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    outline: none !important;
+    overscroll-behavior: contain;
+}
+
+dialog#aca-modal-overlay::backdrop,
+dialog#aca-alert-overlay::backdrop {
+    background: transparent !important;
+}
+
+dialog#aca-modal-overlay:not([open]):not(.aca-fallback-open),
+dialog#aca-alert-overlay:not([open]):not(.aca-fallback-open) {
+    display: none !important;
+}
+
+dialog#aca-modal-overlay[open],
+dialog#aca-modal-overlay.aca-fallback-open {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 2147483640 !important;
+    padding: max(10px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)) !important;
+    background: rgba(20, 28, 25, 0.56) !important;
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
-    box-sizing: border-box;
 }
 
 .aca-modal-overlay *,
@@ -101,29 +137,33 @@
     box-sizing: border-box;
 }
 
-/* 主窗口容器 */
+/* 主窗口容器（手机/电脑均严格居中，保留安全边距与拖动空间） */
 .aca-modal-shell {
-    width: 100%;
-    max-width: 660px;
-    height: 100dvh;
-    max-height: 100dvh;
-    display: flex;
-    flex-direction: column;
+    position: relative;
+    width: min(100%, 640px) !important;
+    max-width: 100% !important;
+    height: min(92%, 820px) !important;
+    max-height: 100% !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
     background-color: var(--aca-bg-color);
     background-image: radial-gradient(var(--aca-bg-dot) 1.5px, transparent 1.5px);
     background-size: 14px 14px;
+    border-radius: 22px;
+    border: 2px solid var(--aca-border);
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.36);
     padding: 12px 12px 14px;
     gap: 10px;
     overflow: hidden;
+    will-change: transform;
 }
 
 @media (min-width: 680px) {
     .aca-modal-shell {
-        height: 90dvh;
-        max-height: 860px;
+        width: min(94%, 660px) !important;
+        height: min(88%, 850px) !important;
         border-radius: 24px;
-        border: 2px solid var(--aca-border);
-        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
         padding: 18px 20px 20px;
         gap: 12px;
     }
@@ -141,6 +181,14 @@
     padding: 10px 15px;
     box-shadow: var(--aca-shadow);
     flex-shrink: 0;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+}
+
+.aca-top-card.is-dragging {
+    cursor: grabbing;
 }
 
 .aca-brand-area {
@@ -148,14 +196,25 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+    flex: 1;
 }
 
 .aca-brand-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     font-size: 19px;
     font-weight: 800;
     color: var(--aca-text);
     line-height: 1.3;
     letter-spacing: 0.3px;
+}
+
+.aca-drag-grip {
+    font-size: 14px;
+    color: var(--aca-text-muted);
+    opacity: 0.65;
+    flex-shrink: 0;
 }
 
 .aca-brand-sub {
@@ -234,9 +293,11 @@
 /* 滚动主体 */
 .aca-scroll-body {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     padding-right: 2px;
     padding-bottom: 24px;
     scroll-behavior: smooth;
@@ -801,15 +862,14 @@ details.aca-setting-card[open] .aca-chevron {
 /* ==========================================
    独立报错 / 警告专用小弹窗
    ========================================== */
-.aca-alert-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 10050;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    background: rgba(15, 22, 19, 0.56);
+dialog#aca-alert-overlay[open],
+dialog#aca-alert-overlay.aca-fallback-open {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 2147483645 !important;
+    padding: max(18px, env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)) !important;
+    background: rgba(15, 22, 19, 0.58) !important;
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
 }

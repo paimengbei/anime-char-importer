@@ -2,7 +2,7 @@
 <div id="anime-char-importer-settings" class="extension_container">
     <div class="inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b>✨ 同人角色世界书生成器 v1.8.1（Anime Character Adapter）</b>
+            <b>✨ 同人角色世界书生成器 v1.8.2（Anime Character Adapter）</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
@@ -17,13 +17,16 @@
 </div>
 
 <!-- 独立全屏美化面板（由 JS 挂载至 body，彻底摆脱侧边栏挤压与字号截断） -->
-<div id="aca-modal-overlay" class="aca-modal-overlay aca-theme-day" style="display:none;" role="dialog" aria-modal="true" aria-label="同人角色世界书生成器">
-    <div class="aca-modal-shell">
-        <!-- 顶部标题卡片 -->
-        <div class="aca-top-card">
+<dialog id="aca-modal-overlay" class="aca-modal-overlay aca-theme-day" aria-label="同人角色世界书生成器">
+    <div id="aca-modal-shell" class="aca-modal-shell">
+        <!-- 顶部标题卡片（按住可拖动位置，双击回正居中） -->
+        <div id="aca-top-card" class="aca-top-card" title="按住此处可拖动面板位置，双击恢复居中">
             <div class="aca-brand-area">
-                <div class="aca-brand-title">同人角色世界书</div>
-                <div class="aca-brand-sub">Anime Character Adapter v1.8.1</div>
+                <div class="aca-brand-title">
+                    <i class="fa-solid fa-grip-vertical aca-drag-grip" aria-hidden="true"></i>
+                    <span>同人角色世界书</span>
+                </div>
+                <div class="aca-brand-sub">Anime Character Adapter v1.8.2 · 按住顶部可拖动</div>
             </div>
             <div class="aca-top-actions">
                 <button id="aca-theme-toggle-btn" class="aca-icon-circle aca-icon-solid" title="切换日间 / 夜间外观">
@@ -386,10 +389,10 @@
             </div>
         </div>
     </div>
-</div>
+</dialog>
 
-<!-- 独立报错 / 警告专用小弹窗（与进度条、搜索结果框彻底分离） -->
-<div id="aca-alert-overlay" class="aca-alert-overlay aca-theme-day" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="aca-alert-title">
+<!-- 独立报错 / 警告专用小弹窗（原生 Top Layer，与进度条、搜索结果框彻底分离） -->
+<dialog id="aca-alert-overlay" class="aca-alert-overlay aca-theme-day" aria-labelledby="aca-alert-title">
     <div id="aca-alert-dialog" class="aca-alert-dialog is-warn">
         <div class="aca-alert-header">
             <span id="aca-alert-icon" class="aca-alert-icon">
@@ -407,4 +410,4 @@
             <button id="aca-alert-primary-btn" class="aca-btn aca-btn-compact aca-btn-accent">我知道了</button>
         </div>
     </div>
-</div>
+</dialog>
